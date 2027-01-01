@@ -147,10 +147,10 @@
   "GitHub is busy. Try again in an hour": "GitHub meşgul. Bir saat sonra dene",
   "GitHub did not answer. Try again later": "GitHub yanıt vermedi. Sonra yeniden dene",
   "No connection to GitHub": "GitHub'a bağlanılamadı",
-  "Accounts.exe was not found": "Accounts.exe bulunamadı",
-  "This folder is read only. Move Accounts.exe to another folder": "Bu klasöre yazılamıyor. Accounts.exe'yi başka bir klasöre taşı",
+  "nobodies.exe was not found": "nobodies.exe bulunamadı",
+  "This folder is read only. Move nobodies.exe to another folder": "Bu klasöre yazılamıyor. nobodies.exe'yi başka bir klasöre taşı",
   "The download stopped. Nothing was changed": "İndirme yarıda kaldı. Hiçbir şey değişmedi",
   "The download was damaged. Nothing was changed": "İnen dosya bozuk. Hiçbir şey değişmedi",
-  "Accounts.exe could not be replaced. Nothing was changed": "Accounts.exe değiştirilemedi. Hiçbir şey değişmedi",
+  "nobodies.exe could not be replaced. Nothing was changed": "nobodies.exe değiştirilemedi. Hiçbir şey değişmedi",
   "The update is ready. Close the app and open it again": "Güncelleme hazır. Uygulamayı kapatıp yeniden aç"
 }

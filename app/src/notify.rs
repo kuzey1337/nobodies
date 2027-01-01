@@ -10,9 +10,9 @@ use windows::{
 };
 
 const ID: &str = if TESTING {
-    "kuzey1337.Accounts.Test"
+    "kuzey1337.nobodies.Test"
 } else {
-    "kuzey1337.Accounts"
+    "kuzey1337.nobodies"
 };
 const ICON: &[u8] = include_bytes!("../icons/icon.png");
 
@@ -25,7 +25,7 @@ fn register(dir: &Path) -> Result<()> {
     }
     let key = HSTRING::from(format!("Software\\Classes\\AppUserModelId\\{ID}"));
     for (name, value) in [
-        ("DisplayName", HSTRING::from("Accounts")),
+        ("DisplayName", HSTRING::from("nobodies")),
         ("IconUri", HSTRING::from(icon.as_path())),
     ] {
         let bytes = (value.len() + 1) * 2;

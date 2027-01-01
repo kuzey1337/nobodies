@@ -156,7 +156,7 @@ fn look(app: &AppHandle) -> Look {
         busy: live.busy.is_some(),
         accept,
         update,
-        tip: if tips.is_empty() { words.say("Accounts").into() } else { tips.join("\n") },
+        tip: if tips.is_empty() { "nobodies".into() } else { tips.join("\n") },
         words,
     }
 }

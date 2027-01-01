@@ -1,12 +1,16 @@
-# Accounts
+# nobodies
 
-Keeps all your League of Legends accounts in one list. Click one and LoL opens signed in to it.
+every league account you have. none of them are you.
 
-![Accounts](docs/accounts.png)
+pick a nobody and lol opens signed in to it.
+
+![nobodies](docs/nobodies.png)
+
+A League of Legends account switcher for Windows.
 
 ## Install
 
-Download [Accounts.exe](https://github.com/kuzey1337/lol-accounts/releases/latest/download/Accounts.exe) and open it.
+Download [nobodies.exe](https://github.com/kuzey1337/nobodies/releases/latest/download/nobodies.exe) and open it.
 
 > [!NOTE]
 > The app isn't signed, so Windows may warn you the first time. Click **More info** and **Run anyway**.
@@ -18,7 +22,7 @@ Download [Accounts.exe](https://github.com/kuzey1337/lol-accounts/releases/lates
 - Shows the rank, LP and win rate of every account
 - Shows how many days are left until an account decays and warns you in time, you can turn it off
 - Opens an account's League of Graphs page with one click
-- Lets you appear offline, if you have [Deceive](https://github.com/molenzwiebel/deceive)
+- Lets you appear offline
 - Accepts matches for you if you turn it on, instantly or after a few seconds. Riot's rules don't mention this, so it's your own risk
 - Stays in the tray when you close it, right click the icon to switch accounts
 - Drag accounts into the order you want
@@ -36,4 +40,4 @@ Install Rust and run `.\build.ps1`.
 
 ---
 
-Accounts isn't endorsed by Riot Games.
+nobodies isn't endorsed by Riot Games.

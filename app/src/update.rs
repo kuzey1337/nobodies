@@ -17,8 +17,8 @@ use windows_sys::Win32::{
 };
 
 pub const CURRENT: &str = env!("CARGO_PKG_VERSION");
-const REPO: &str = "kuzey1337/lol-accounts";
-const FILE: &str = "Accounts.exe";
+const REPO: &str = "kuzey1337/nobodies";
+const FILE: &str = "nobodies.exe";
 const EVERY: Duration = Duration::from_secs(60 * 60);
 const RETRY: Duration = Duration::from_secs(5 * 60);
 const LARGEST: u64 = 100 * 1024 * 1024;
@@ -101,7 +101,7 @@ fn latest(web: &ureq::Agent) -> Result<Option<Release>, &'static str> {
     };
     let answer = web
         .get(&format!("{api}/repos/{REPO}/releases/latest"))
-        .set("User-Agent", "lol-accounts")
+        .set("User-Agent", "nobodies")
         .set("Accept", "application/vnd.github+json")
         .call();
     match answer {
@@ -221,7 +221,7 @@ pub fn install(app: &AppHandle) -> bool {
     };
     let done = release.and_then(|release| {
         set(app, |status| status.release = Some(release.clone()));
-        let exe = std::env::current_exe().map_err(|_| "Accounts.exe was not found")?;
+        let exe = std::env::current_exe().map_err(|_| "nobodies.exe was not found")?;
         let mut shown = 0;
         fetch(&state.web, &release, &exe, |percent| {
             if percent >= shown + 3 {
@@ -265,11 +265,11 @@ fn download(
     file: &Path,
     mut say: impl FnMut(u8),
 ) -> Result<(), &'static str> {
-    const LOCKED: &str = "This folder is read only. Move Accounts.exe to another folder";
+    const LOCKED: &str = "This folder is read only. Move nobodies.exe to another folder";
     const BROKEN: &str = "The download stopped. Nothing was changed";
     let answer = web
         .get(&release.link)
-        .set("User-Agent", "lol-accounts")
+        .set("User-Agent", "nobodies")
         .timeout(Duration::from_secs(600))
         .call()
         .map_err(|_| BROKEN)?;
@@ -308,7 +308,7 @@ fn spare(exe: &Path, n: usize) -> PathBuf {
 }
 
 fn swap(fresh: &Path, exe: &Path) -> Result<(), &'static str> {
-    const FAILED: &str = "Accounts.exe could not be replaced. Nothing was changed";
+    const FAILED: &str = "nobodies.exe could not be replaced. Nothing was changed";
     let old = (0..SPARES)
         .map(|n| spare(exe, n))
         .find(|file| fs::remove_file(file).is_ok() || !file.exists())
@@ -398,7 +398,7 @@ mod tests {
     #[test]
     fn a_file_that_cannot_be_checked_is_refused() {
         let (link, digest) = good();
-        let other = link.replace(REPO, "someone/lol-accounts");
+        let other = link.replace(REPO, "someone/nobodies");
         for (link, digest) in [(&other, digest.as_str()), (&link, ""), (&link, "sha256:abc")] {
             assert!(read(&release("v9.0.0", link, digest), HOME, "0.5.0").is_err());
         }
@@ -409,7 +409,7 @@ mod tests {
     fn a_failed_swap_keeps_the_old_file() {
         let dir = std::env::temp_dir().join(format!("accounts-update-{}", crate::store::now()));
         fs::create_dir_all(&dir).unwrap();
-        let (exe, fresh) = (dir.join(FILE), dir.join("Accounts.update"));
+        let (exe, fresh) = (dir.join(FILE), dir.join("nobodies.update"));
         fs::write(&exe, "old").unwrap();
         assert!(swap(&fresh, &exe).is_err());
         assert_eq!(fs::read_to_string(&exe).unwrap(), "old");

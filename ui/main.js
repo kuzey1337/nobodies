@@ -636,7 +636,7 @@ function goBack() {
     $("keys").replaceChildren();
     return openView("settings", t("Settings"));
   }
-  openView("list", t("Accounts"));
+  openView("list", "nobodies");
   form.reset();
   document.activeElement?.blur();
 }

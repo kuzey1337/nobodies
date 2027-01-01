@@ -1,10 +1,10 @@
 [package]
-name = "lol-accounts"
-version = "0.8.0"
+name = "nobodies"
+version = "0.9.0"
 edition = "2021"
 
 [[bin]]
-name = "Accounts"
+name = "nobodies"
 path = "src/main.rs"
 
 [build-dependencies]

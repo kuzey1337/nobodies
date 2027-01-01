@@ -2,7 +2,7 @@ $dist = Join-Path $PSScriptRoot 'dist'
 New-Item -ItemType Directory -Force $dist | Out-Null
 
 if (-not $env:CARGO_TARGET_DIR) {
-    $env:CARGO_TARGET_DIR = Join-Path $env:TEMP 'lol-accounts-build'
+    $env:CARGO_TARGET_DIR = Join-Path $env:TEMP 'nobodies-build'
 }
 $env:CARGO_ENCODED_RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE=~"
 
@@ -12,5 +12,5 @@ if ($LASTEXITCODE) {
     exit 1
 }
 
-Copy-Item "$env:CARGO_TARGET_DIR\release\Accounts.exe" "$dist\Accounts.exe" -Force
-"Accounts.exe is ready, $([math]::Round((Get-Item "$dist\Accounts.exe").Length / 1KB)) KB"
+Copy-Item "$env:CARGO_TARGET_DIR\release\nobodies.exe" "$dist\nobodies.exe" -Force
+"nobodies.exe is ready, $([math]::Round((Get-Item "$dist\nobodies.exe").Length / 1KB)) KB"

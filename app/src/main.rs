@@ -93,7 +93,7 @@ fn open_window(app: &AppHandle) -> tauri::Result<()> {
     let (frame, [r, g, b]) = state.store.read(|d| (d.frame, d.settings.background()));
     let (w, h) = frame.map_or((480.0, 644.0), |f| (f.w, f.h));
     let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-        .title("Accounts")
+        .title("nobodies")
         .inner_size(w, h)
         .min_inner_size(300.0, 300.0)
         .decorations(false)
@@ -265,7 +265,7 @@ fn main() {
             Ok(())
         })
         .build(context)
-        .expect("could not start Accounts");
+        .expect("could not start nobodies");
 
     app.run(|app, event| {
         if let RunEvent::ExitRequested { code: None, api, .. } = event {
