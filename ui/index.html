@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Accounts</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="base.css" />
+    <link rel="stylesheet" href="main.css" />
+  </head>
+  <body data-view="list">
+    <header id="bar">
+      <button class="tool" id="back" data-icon="back" title="Back (Esc)"></button>
+      <h1 id="heading">Accounts</h1>
+      <span class="grow"></span>
+      <button class="tool" id="set" data-icon="tune" title="Settings"></button>
+      <button class="tool" id="new" data-icon="plus" title="Add account (Ctrl+N)"></button>
+      <button class="tool" id="minimize" data-icon="minimize" title="Minimize"></button>
+      <button class="tool bad" id="close" data-icon="close" title="Close"></button>
+    </header>
+
+    <div id="stage">
+      <section class="view" id="list">
+        <div class="fold banner" id="news"><div><p></p><button class="plain">Update</button></div></div>
+        <div class="fold banner" id="banner"><div><p></p><button class="plain">Add</button></div></div>
+        <label id="find" data-icon="search" hidden>
+          <input id="search" placeholder="Search" spellcheck="false" autocomplete="off" />
+        </label>
+        <main id="rows"></main>
+        <div id="empty"><button class="main">Add account</button></div>
+        <footer>
+          <div id="presence" role="radiogroup" aria-label="Status in LoL">
+            <button id="online" role="radio" aria-checked="true"><i></i>Online</button>
+            <button id="offline" role="radio" aria-checked="false"><i></i>Appear offline</button>
+          </div>
+          <button class="tool" id="refresh" data-icon="refresh" title="Refresh ranks"></button>
+        </footer>
+      </section>
+
+      <section class="view side" id="editor" inert>
+        <form id="form" autocomplete="off">
+          <div class="one">
+            <div class="field">
+              <label for="username">Username</label>
+              <input id="username" maxlength="128" spellcheck="false" autocomplete="off" />
+            </div>
+            <div class="field">
+              <label for="password">Password</label>
+              <div class="secret">
+                <input id="password" type="password" maxlength="128" spellcheck="false" autocomplete="new-password" />
+                <button type="button" class="tool" id="peek" title="Show password"></button>
+              </div>
+            </div>
+          </div>
+          <div class="many field">
+            <label for="lines">Accounts</label>
+            <textarea id="lines" rows="8" spellcheck="false" autocomplete="off" placeholder="username:password"></textarea>
+            <p class="hint"></p>
+          </div>
+          <div class="field noted">
+            <label for="note">Note</label>
+            <input id="note" maxlength="40" spellcheck="false" autocomplete="off" />
+          </div>
+          <div class="ends">
+            <button type="button" class="plain" id="several">Add several</button>
+            <button type="submit" class="main" id="save">Add</button>
+          </div>
+          <div class="other">
+            <div>
+              <b>No password?</b>
+              <p>Google, Facebook, Apple</p>
+            </div>
+            <button type="button" class="pill" id="by-hand" data-icon="leave">Sign in through Riot</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="view side" id="settings" inert>
+        <h2>Theme</h2>
+        <div id="themes" role="radiogroup" aria-label="Theme"></div>
+        <h2>Accent color</h2>
+        <div id="accents" role="radiogroup" aria-label="Accent color"></div>
+        <div id="options">
+          <button role="switch" data-key="byRank"><span>Sort by rank</span><i></i></button>
+          <button role="switch" data-key="tray"><span>Minimize to tray to free memory</span><i></i></button>
+          <button role="switch" data-key="motion"><span>Animations</span><i></i></button>
+        </div>
+        <button id="show-logins" class="line"><span>Usernames and passwords</span></button>
+        <div class="line" id="version">
+          <div><span></span><p></p></div>
+          <button class="pill">Check for updates</button>
+        </div>
+      </section>
+
+      <section class="view side" id="logins" inert>
+        <div id="keys"></div>
+        <div class="foot">
+          <button class="plain" id="copy-all">Copy all</button>
+          <button class="main" id="export">Save to Downloads</button>
+        </div>
+      </section>
+    </div>
+
+    <div id="menu" role="menu" hidden></div>
+    <div id="toast"><span></span><button class="plain" hidden></button></div>
+
+    <script type="module" src="main.js"></script>
+  </body>
+</html>

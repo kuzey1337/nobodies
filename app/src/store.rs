@@ -1,0 +1,306 @@
+use serde::{Deserialize, Serialize};
+use std::{
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+    sync::Mutex,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Rank {
+    pub tier: String,
+    pub division: String,
+    pub lp: i64,
+    pub wins: u32,
+    pub losses: u32,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Account {
+    pub id: String,
+    pub name: String,
+    pub tag: String,
+    pub region: String,
+    pub note: String,
+    pub puuid: Option<String>,
+    pub icon: Option<u32>,
+    pub level: Option<u32>,
+    pub solo: Option<Rank>,
+    pub flex: Option<Rank>,
+    pub ranked_at: Option<u64>,
+    pub missing: bool,
+    pub expired: bool,
+    pub problem: String,
+    pub session_until: Option<u64>,
+    pub used_at: Option<u64>,
+    pub added_at: u64,
+}
+
+impl Account {
+    pub fn is_named(&self, name: &str, tag: &str) -> bool {
+        same(&self.name, name) && same(&self.tag, tag)
+    }
+}
+
+fn same(a: &str, b: &str) -> bool {
+    let plain = |text: &str| {
+        text.chars()
+            .filter(|c| !c.is_whitespace())
+            .flat_map(char::to_lowercase)
+            .collect::<String>()
+    };
+    plain(a) == plain(b)
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+pub struct Frame {
+    pub x: i32,
+    pub y: i32,
+    pub w: f64,
+    pub h: f64,
+}
+
+pub const THEMES: [(&str, [u8; 3]); 6] = [
+    ("night", [0x1a, 0x1b, 0x26]),
+    ("black", [0x0b, 0x0b, 0x0d]),
+    ("slate", [0x1f, 0x21, 0x24]),
+    ("plum", [0x21, 0x1a, 0x2b]),
+    ("forest", [0x16, 0x20, 0x1c]),
+    ("ember", [0x24, 0x1b, 0x18]),
+];
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Settings {
+    pub theme: String,
+    pub accent: String,
+    pub by_rank: bool,
+    pub tray: bool,
+    pub motion: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            theme: THEMES[0].0.into(),
+            accent: "#bb9af7".into(),
+            by_rank: true,
+            tray: true,
+            motion: true,
+        }
+    }
+}
+
+impl Settings {
+    pub fn is_valid(&self) -> bool {
+        let digits = self.accent.strip_prefix('#').unwrap_or_default();
+        THEMES.iter().any(|(name, _)| *name == self.theme)
+            && digits.len() == 6
+            && digits.bytes().all(|b| b.is_ascii_hexdigit())
+    }
+
+    pub fn background(&self) -> [u8; 3] {
+        THEMES
+            .iter()
+            .find(|(name, _)| *name == self.theme)
+            .map_or(THEMES[0].1, |(_, color)| *color)
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Data {
+    pub accounts: Vec<Account>,
+    pub offline: bool,
+    pub settings: Settings,
+    pub frame: Option<Frame>,
+}
+
+impl Data {
+    pub fn get(&self, id: &str) -> Option<&Account> {
+        self.accounts.iter().find(|a| a.id == id)
+    }
+
+    pub fn get_mut(&mut self, id: &str) -> Option<&mut Account> {
+        self.accounts.iter_mut().find(|a| a.id == id)
+    }
+
+    pub fn arrange(&mut self, ids: &[String]) {
+        let place = |a: &Account| ids.iter().position(|id| *id == a.id).unwrap_or(ids.len());
+        self.accounts.sort_by_key(place);
+        self.settings.by_rank = false;
+    }
+
+    pub fn find(&self, puuid: &str, name: &str, tag: &str) -> Option<String> {
+        self.accounts
+            .iter()
+            .find(|a| a.puuid.as_deref() == Some(puuid))
+            .or_else(|| {
+                self.accounts
+                    .iter()
+                    .find(|a| a.puuid.is_none() && a.is_named(name, tag))
+            })
+            .map(|a| a.id.clone())
+    }
+
+    pub fn add(&mut self, name: &str, tag: &str, region: &str) -> Option<String> {
+        let taken = self
+            .accounts
+            .iter()
+            .any(|a| a.region == region && a.is_named(name, tag));
+        (!taken).then(|| self.insert(name, tag, region))
+    }
+
+    pub fn insert(&mut self, name: &str, tag: &str, region: &str) -> String {
+        let mut stamp = now();
+        while self.get(&format!("{stamp:x}")).is_some() {
+            stamp += 1;
+        }
+        let id = format!("{stamp:x}");
+        self.accounts.push(Account {
+            id: id.clone(),
+            name: name.trim().into(),
+            tag: tag.trim().into(),
+            region: region.into(),
+            added_at: stamp,
+            ..Account::default()
+        });
+        id
+    }
+}
+
+pub fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+pub struct Store {
+    data: Mutex<Data>,
+    file: PathBuf,
+}
+
+impl Store {
+    pub fn open(dir: &Path) -> Self {
+        let _ = fs::create_dir_all(dir);
+        let file = dir.join("accounts.json");
+        let backup = file.with_extension("backup.json");
+        let parse = |path: &Path| -> Option<Data> {
+            serde_json::from_slice(&fs::read(path).ok()?).ok()
+        };
+        let data = match parse(&file) {
+            Some(data) => {
+                let _ = fs::copy(&file, &backup);
+                data
+            }
+            None => {
+                if file.exists() {
+                    let _ = fs::rename(&file, file.with_extension(format!("broken-{}.json", now())));
+                }
+                parse(&backup).unwrap_or_default()
+            }
+        };
+        Self {
+            data: Mutex::new(data),
+            file,
+        }
+    }
+
+    pub fn read<R>(&self, f: impl FnOnce(&Data) -> R) -> R {
+        f(&self.data.lock().unwrap())
+    }
+
+    pub fn write<R>(&self, f: impl FnOnce(&mut Data) -> R) -> R {
+        let mut data = self.data.lock().unwrap();
+        let result = f(&mut data);
+        if let Ok(json) = serde_json::to_vec_pretty(&*data) {
+            let _ = replace_file(&self.file, &json);
+        }
+        result
+    }
+}
+
+pub fn replace_file(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let temp = file.with_extension("tmp");
+    let mut out = fs::File::create(&temp)?;
+    out.write_all(bytes)?;
+    out.sync_all()?;
+    drop(out);
+    fs::rename(&temp, file)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn same_account_is_not_added_twice() {
+        let mut data = Data::default();
+        assert!(data.add("Kedi Adam", "TR1", "tr").is_some());
+        assert!(data.add("kediadam", "tr1", "tr").is_none());
+        assert!(data.add("Kedi Adam", "TR1", "euw").is_some());
+        assert!(data.add("Kedi Adam", "0000", "tr").is_some());
+        let ids: std::collections::HashSet<_> = data.accounts.iter().map(|a| &a.id).collect();
+        assert_eq!(ids.len(), 3);
+    }
+
+    #[test]
+    fn themes_match_the_stylesheet() {
+        let css = include_str!("../../ui/main.css");
+        for (name, [r, g, b]) in THEMES {
+            let start = format!("[data-theme=\"{name}\"] {{ --base: #{r:02x}{g:02x}{b:02x};");
+            assert!(css.contains(&start), "{start}");
+        }
+    }
+
+    #[test]
+    fn odd_settings_are_refused() {
+        let with = |theme: &str, accent: &str| Settings {
+            theme: theme.into(),
+            accent: accent.into(),
+            ..Settings::default()
+        };
+        assert!(with("plum", "#7AA2f7").is_valid());
+        for (theme, accent) in [
+            ("neon", "#7aa2f7"),
+            ("plum", "red"),
+            ("plum", "#12345g"),
+            ("plum", "#1234567"),
+        ] {
+            assert!(!with(theme, accent).is_valid());
+        }
+        let old: Data = serde_json::from_str(r#"{"accounts":[],"offline":true}"#).unwrap();
+        assert_eq!(old.settings, Settings::default());
+    }
+
+    #[test]
+    fn arranging_never_loses_an_account() {
+        let mut data = Data::default();
+        let ids: Vec<_> = ["a", "b", "c", "d"]
+            .iter()
+            .map(|name| data.add(name, "TR1", "tr").unwrap())
+            .collect();
+        let names = |data: &Data| data.accounts.iter().map(|a| a.name.clone()).collect::<String>();
+        data.arrange(&[ids[2].clone(), ids[0].clone(), ids[3].clone(), ids[1].clone()]);
+        assert_eq!((names(&data).as_str(), data.settings.by_rank), ("cadb", false));
+        data.arrange(&[ids[1].clone(), "gone".into(), ids[1].clone()]);
+        assert_eq!(names(&data), "bcad");
+        data.arrange(&[]);
+        assert_eq!(names(&data), "bcad");
+    }
+
+    #[test]
+    fn known_puuid_wins_over_a_renamed_account() {
+        let mut data = Data::default();
+        let a = data.add("Eski", "TR1", "tr").unwrap();
+        let b = data.add("Yeni", "TR1", "tr").unwrap();
+        data.get_mut(&a).unwrap().puuid = Some("p-1".into());
+        assert_eq!(data.find("p-1", "Yeni", "TR1"), Some(a));
+        assert_eq!(data.find("p-2", "yeni", "tr1"), Some(b));
+        assert_eq!(data.find("p-3", "Eski", "TR1"), None);
+    }
+}

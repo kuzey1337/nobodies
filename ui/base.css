@@ -1,0 +1,115 @@
+:root {
+  color-scheme: dark;
+  --base: #1a1b26;
+  --deep: #16161e;
+  --raise: #20222f;
+  --line: #2b2e40;
+  --fg: #c0caf5;
+  --mid: #a3add6;
+  --dim: #7f88b3;
+  --red: #f7768e;
+  --accent: #7aa2f7;
+  --fs: 14px;
+  --body-font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --fast: 110ms;
+  --slow: 170ms;
+}
+
+[data-color="blue"] { --accent: #7aa2f7; }
+[data-color="violet"] { --accent: #bb9af7; }
+[data-color="cyan"] { --accent: #7dcfff; }
+[data-color="green"] { --accent: #9ece6a; }
+[data-color="yellow"] { --accent: #e0af68; }
+[data-color="orange"] { --accent: #ff9e64; }
+[data-color="red"] { --accent: #f7768e; }
+[data-color="gray"] { --accent: #8f97b8; }
+
+:root[data-size="s"] { --fs: 12.5px; }
+:root[data-size="l"] { --fs: 16.5px; }
+:root[data-mono="on"] {
+  --body-font: "Cascadia Code", "Cascadia Mono", Consolas, monospace;
+}
+:root[data-motion="off"] {
+  --fast: 0ms;
+  --slow: 0ms;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+[hidden] { display: none !important; }
+
+html, body { height: 100%; }
+
+body {
+  overflow: hidden;
+  background: var(--base);
+  color: var(--fg);
+  font: 400 13px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  user-select: none;
+  cursor: default;
+}
+
+button, input {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  outline: 0;
+  padding: 0;
+}
+
+button { cursor: default; }
+
+svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tool {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  color: var(--mid);
+  transition: background var(--fast), color var(--fast), opacity var(--fast);
+}
+
+.tool:hover {
+  background: color-mix(in oklab, var(--accent) 20%, transparent);
+  color: var(--fg);
+}
+
+.tool:active { background: color-mix(in oklab, var(--accent) 30%, transparent); }
+
+.tool.bad:hover {
+  background: color-mix(in oklab, var(--red) 24%, transparent);
+  color: #ffb3c0;
+}
+
+:focus-visible {
+  outline: 1.5px solid var(--accent);
+  outline-offset: -1.5px;
+}
+
+::selection { background: color-mix(in oklab, var(--accent) 36%, transparent); }
+
+::-webkit-scrollbar { width: 10px; }
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 5px;
+  background: color-mix(in oklab, var(--accent) 34%, transparent) content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in oklab, var(--accent) 56%, transparent) content-box;
+}
