@@ -14,6 +14,7 @@ const THEMES = { night: "Night", black: "Black", slate: "Slate", plum: "Plum", f
 const ACCENTS = { Purple: "#bb9af7", Blue: "#7aa2f7", Cyan: "#7dcfff", Teal: "#73daca", Green: "#9ece6a", Yellow: "#e0af68", Orange: "#ff9e64", Red: "#f7768e", Pink: "#f49ac1" };
 const DEFAULT_ICON = 29;
 const FIND_FROM = 7;
+const DIAMOND = TIERS.indexOf("diamond");
 
 let data = null;
 let shown = [];
@@ -62,6 +63,9 @@ function strength(rank) {
   return (tier >= 7 ? 2800 : tier * 400 + DIVISIONS.indexOf(rank.division) * 100) + rank.lp + (tier >= 7 ? tier * 0.1 : 0);
 }
 
+const decays = (rank) => TIERS.indexOf(rank?.tier?.toLowerCase()) >= DIAMOND;
+const decayText = (days) => (days === 0 ? "Decays today" : `Decay in ${days} ${days === 1 ? "day" : "days"}`);
+
 function games({ wins, losses }) {
   if (losses) return `${wins}W ${losses}L  ${Math.round((wins / (wins + losses)) * 100)}%`;
   return wins ? `${wins} wins` : "";
@@ -76,7 +80,10 @@ function rankLine(account) {
   if (queue.includes(account.id)) return { text: "Waiting" };
   if (account.problem) return { text: account.problem, warn: true };
   if (account.missing) return { text: "Not found in this region", warn: true };
-  if (account.solo) return { rank: account.solo };
+  if (account.solo) {
+    const { decay, ...rank } = account.solo;
+    return { rank };
+  }
   return { text: account.name && account.login ? account.login : "" };
 }
 
@@ -88,7 +95,8 @@ function card(id) {
     name: el("span"),
     region: el("small"),
     rank: part("p", "rank"),
-    note: part("p", "note"),
+    decay: part("span", "decay"),
+    note: part("span", "said"),
     state: part("span", "state"),
   };
   at.img.style.visibility = "hidden";
@@ -112,7 +120,7 @@ function card(id) {
     { class: "row", onclick: () => performance.now() - droppedAt > 80 && start(mine()) },
     part("span", "grip"),
     at.face,
-    el("div", { class: "who" }, el("h2", {}, at.name, at.region), at.rank, at.note),
+    el("div", { class: "who" }, el("h2", {}, at.name, at.region), at.rank, el("p", { class: "note" }, at.decay, at.note)),
     el(
       "div",
       { class: "end" },
@@ -147,6 +155,14 @@ function drawRank(at, account) {
   if (!first) animate(at.rank, { opacity: [0, 1], transform: ["translateY(5px)", "none"] });
 }
 
+function drawDecay(node, { solo, decay }) {
+  const known = decay != null;
+  say(node, !decays(solo) ? "" : known ? decayText(decay) : "Decay ?");
+  node.classList.toggle("soon", known && decay <= 3);
+  node.classList.toggle("late", known && decay <= 1);
+  node.title = known ? "" : "LoL tells this only for the open account. Open it once to see the days";
+}
+
 function drawCard(at, account, index) {
   const { busy, queue } = data.live;
   const mine = busy?.id === account.id;
@@ -171,8 +187,9 @@ function drawCard(at, account, index) {
   }
   say(at.region, account.name ? account.region.toUpperCase() : "");
   say(at.note, account.note);
+  drawDecay(at.decay, account);
   say(at.state, mine || queue.includes(account.id) ? "" : isOpen(account) ? "Open" : canOpen(account) ? "" : "Sign in");
-  at.row.title = account.flex?.tier ? `Flex: ${rankName(account.flex)}, ${account.flex.lp} LP` : "";
+  at.row.title = account.flex?.tier ? [`Flex: ${rankName(account.flex)}`, `${account.flex.lp} LP`, account.flexDecay != null && decayText(account.flexDecay).toLowerCase()].filter(Boolean).join(", ") : "";
   drawRank(at, account);
 }
 

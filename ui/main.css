@@ -309,8 +309,13 @@ body:not([data-view="list"]) #list { transform: translateX(-24%); opacity: 0.3; 
 .rank .games { overflow: hidden; margin-left: 4px; text-overflow: ellipsis; }
 .rank .warn { overflow: hidden; color: var(--yellow); text-overflow: ellipsis; }
 
-.note { overflow: hidden; color: var(--dim); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.note:empty { display: none; }
+.note { display: flex; gap: 9px; color: var(--dim); font-size: 12px; white-space: nowrap; }
+.note .said { overflow: hidden; text-overflow: ellipsis; }
+.note :empty { display: none; }
+.note:not(:has(:not(:empty))) { display: none; }
+.decay { flex: none; font-variant-numeric: tabular-nums; }
+.decay.soon { color: var(--yellow); }
+.decay.late { color: var(--red); font-weight: 600; }
 
 .end { display: flex; align-items: center; gap: 2px; }
 

@@ -7,6 +7,7 @@ mod loader;
 mod login;
 mod session;
 mod store;
+mod tray;
 mod update;
 mod vault;
 
@@ -21,15 +22,13 @@ use std::{
 };
 use store::{Frame, Store};
 use tauri::{
-    menu::{Menu, MenuItem},
-    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     window::Color,
     AppHandle, LogicalSize, Manager, PhysicalPosition, RunEvent, WebviewUrl, WebviewWindowBuilder,
     WindowEvent,
 };
 
 pub const FOLDER: &str = "Hesaplar";
-const TESTING: bool = cfg!(feature = "offscreen");
+pub const TESTING: bool = cfg!(feature = "offscreen");
 const SHIFT: i32 = if TESTING { -12000 } else { 0 };
 const BROWSER_ARGS: &str =
     "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --enable-features=NetworkServiceInProcess2 --disable-gpu --in-process-gpu";
@@ -46,6 +45,7 @@ pub struct App {
     pub hidden: AtomicBool,
     pub missed: Mutex<Option<engine::Notice>>,
     pub update: Mutex<update::Status>,
+    pub look: Mutex<tray::Look>,
     pub web: ureq::Agent,
 }
 
@@ -107,7 +107,7 @@ fn open_window(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-fn show(app: &AppHandle) {
+pub fn show(app: &AppHandle) {
     let app = app.clone();
     thread::spawn(move || match app.get_webview_window("main") {
         Some(window) => {
@@ -120,43 +120,6 @@ fn show(app: &AppHandle) {
             let _ = open_window(&app);
         }
     });
-}
-
-fn add_tray(app: &AppHandle) -> tauri::Result<()> {
-    if TESTING && std::env::var_os("ACCOUNTS_TRAY").is_none() {
-        return Ok(());
-    }
-    let menu = Menu::with_items(
-        app,
-        &[
-            &MenuItem::with_id(app, "open", "Open", true, None::<&str>)?,
-            &MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?,
-        ],
-    )?;
-    let mut tray = TrayIconBuilder::with_id("main")
-        .tooltip("Accounts")
-        .menu(&menu)
-        .show_menu_on_left_click(false)
-        .on_menu_event(|app, event| match event.id().as_ref() {
-            "open" => show(app),
-            "quit" => app.exit(0),
-            _ => {}
-        })
-        .on_tray_icon_event(|tray, event| {
-            if let TrayIconEvent::Click {
-                button: MouseButton::Left,
-                button_state: MouseButtonState::Up,
-                ..
-            } = event
-            {
-                show(tray.app_handle());
-            }
-        });
-    if let Some(icon) = app.default_window_icon() {
-        tray = tray.icon(icon.clone());
-    }
-    tray.build(app)?;
-    Ok(())
 }
 
 fn reachable(app: &AppHandle, frame: &Frame) -> bool {
@@ -256,15 +219,18 @@ fn main() {
                 hidden: AtomicBool::new(false),
                 missed: Mutex::default(),
                 update: Mutex::default(),
+                look: Mutex::default(),
                 web: web_agent(),
             });
             if updated {
                 engine::tell(&handle, false, format!("Updated to {}", update::CURRENT));
+            } else if let Some(text) = engine::decay_notice(&handle) {
+                engine::tell(&handle, true, text);
             }
             thread::spawn(update::tidy);
             let checker = handle.clone();
             thread::spawn(move || update::keep_checking(checker));
-            let tray = add_tray(&handle).is_ok();
+            let tray = tray::add(&handle).is_ok();
             app.state::<App>().tray.store(tray, Ordering::Relaxed);
             let ids: Vec<_> = app
                 .state::<App>()

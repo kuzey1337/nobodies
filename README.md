@@ -16,8 +16,10 @@ Download [Accounts.exe](https://github.com/kuzey1337/lol-accounts/releases/lates
 - Signs in by itself with the username and password you saved
 - Accounts that use Google, Facebook or Apple work too, you sign in once through Riot
 - Shows the rank, LP and win rate of every account
+- Shows how many days are left until an account decays and warns you in time
 - Opens an account's League of Graphs page with one click
 - Lets you appear offline, if you have [Deceive](https://github.com/molenzwiebel/deceive)
+- Right click the tray icon to switch accounts without opening the app
 - Drag accounts into the order you want
 - Shows all your usernames and passwords in one place and saves them to a file
 - 6 themes and any accent color

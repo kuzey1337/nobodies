@@ -2,7 +2,7 @@ use crate::{
     client::{self, Local, Paths},
     login::{self, Outcome, Watcher},
     session::{self, Identity, Snapshot},
-    store::{now, Account, Rank},
+    store::{decay_text, now, Account, Decay, Rank, DAY, SOON},
     vault::{self, Login},
     App,
 };
@@ -79,6 +79,25 @@ pub fn tell_missed(app: &AppHandle) {
     if let Some(notice) = missed {
         let _ = app.emit("notice", notice);
     }
+}
+
+pub fn decay_notice(app: &AppHandle) -> Option<String> {
+    let at = now();
+    let mut soon: Vec<_> = app.state::<App>().store.read(|d| {
+        d.accounts
+            .iter()
+            .filter_map(|a| Some((a.solo.as_ref()?.days_left(at)?, a.name.clone())))
+            .filter(|(days, name)| *days <= SOON && !name.is_empty())
+            .collect()
+    });
+    soon.sort();
+    let (days, name) = soon.first()?;
+    let first = format!("{name} {}", decay_text(*days));
+    Some(match soon.len() - 1 {
+        0 => first,
+        1 => format!("{first}, 1 more account soon"),
+        more => format!("{first}, {more} more accounts soon"),
+    })
 }
 
 pub fn live<R>(app: &AppHandle, f: impl FnOnce(&mut Live) -> R) -> R {
@@ -238,6 +257,21 @@ pub fn open(app: &AppHandle, id: &str) {
         report(app, id, &fail);
     }
     end(app);
+}
+
+pub fn open_quietly(app: &AppHandle, id: &str) -> bool {
+    let state = app.state::<App>();
+    let before = state.missed.lock().unwrap().take();
+    open(app, id);
+    let troubled = state
+        .store
+        .read(|d| d.get(id).is_some_and(|a| !a.problem.is_empty()));
+    let mut missed = state.missed.lock().unwrap();
+    if troubled || missed.is_some() {
+        return false;
+    }
+    *missed = before;
+    true
 }
 
 pub fn add_by_hand(app: &AppHandle, region: &str) {
@@ -602,9 +636,17 @@ fn refresh_with(app: &AppHandle, lcu: &Local, me: &Value, region: &str) -> usize
                 }
             }
             if let Ok(ranks) = &ranks {
-                a.solo = rank_in(ranks, "RANKED_SOLO_5x5");
-                a.flex = rank_in(ranks, "RANKED_FLEX_SR");
-                a.ranked_at = Some(now());
+                let at = now();
+                let fresh = |queue: &str, old: &Option<Rank>| {
+                    let mut rank = rank_in(ranks, queue, at)?;
+                    if let Some(old) = old {
+                        rank.keep_decay(old, at);
+                    }
+                    Some(rank)
+                };
+                a.solo = fresh("RANKED_SOLO_5x5", &a.solo);
+                a.flex = fresh("RANKED_FLEX_SR", &a.flex);
+                a.ranked_at = Some(at);
             }
         });
         count += 1;
@@ -634,7 +676,7 @@ fn number(value: &Value, key: &str) -> Option<i64> {
     value.get(key).and_then(Value::as_i64)
 }
 
-fn rank_in(stats: &Value, queue: &str) -> Option<Rank> {
+fn rank_in(stats: &Value, queue: &str, at: u64) -> Option<Rank> {
     let entry = stats.get("queueMap")?.get(queue)?;
     let tier = text(entry, "tier");
     if tier.is_empty() || tier == "NONE" || tier == "UNRANKED" {
@@ -647,6 +689,11 @@ fn rank_in(stats: &Value, queue: &str) -> Option<Rank> {
         lp: number(entry, "leaguePoints").unwrap_or(0),
         wins: number(entry, "wins").unwrap_or(0) as u32,
         losses: number(entry, "losses").unwrap_or(0) as u32,
+        decay: entry
+            .get("warnings")
+            .and_then(|warnings| number(warnings, "daysUntilDecay"))
+            .filter(|days| *days >= 0)
+            .map(|days| Decay { days, at }),
     })
 }
 
@@ -656,7 +703,15 @@ pub fn watch(app: AppHandle) {
     };
     let mut seen = None;
     let mut ranked: Option<Instant> = None;
+    let mut day = now() / DAY;
     loop {
+        if now() / DAY != day {
+            day = now() / DAY;
+            if let Some(text) = decay_notice(&app) {
+                tell(&app, true, text);
+            }
+            changed(&app);
+        }
         if live(&app, |l| l.busy.is_none()) {
             let stamp = Some(session::stamp(&paths.riot));
             if stamp != seen {
@@ -717,12 +772,15 @@ mod tests {
         let stats = json!({"queueMap": {
             "RANKED_SOLO_5x5": {"tier": "GOLD", "division": "II", "leaguePoints": 45, "wins": 58, "losses": 52},
             "RANKED_FLEX_SR": {"tier": "", "division": "NA", "leaguePoints": 0, "wins": 0, "losses": 0},
-            "APEX": {"tier": "MASTER", "division": "NA", "leaguePoints": 210, "wins": 90, "losses": 0}
+            "APEX": {"tier": "MASTER", "division": "NA", "leaguePoints": 210, "wins": 90, "losses": 0,
+                "warnings": {"daysUntilDecay": 10, "displayDecayWarning": false}}
         }});
-        let solo = rank_in(&stats, "RANKED_SOLO_5x5").unwrap();
+        let solo = rank_in(&stats, "RANKED_SOLO_5x5", 7).unwrap();
         assert_eq!((solo.tier.as_str(), solo.division.as_str(), solo.lp), ("GOLD", "II", 45));
-        assert_eq!(rank_in(&stats, "RANKED_FLEX_SR"), Some(Rank::default()));
-        assert_eq!(rank_in(&stats, "APEX").unwrap().division, "");
-        assert_eq!(rank_in(&stats, "MISSING"), None);
+        assert_eq!(solo.decay, None);
+        assert_eq!(rank_in(&stats, "RANKED_FLEX_SR", 7), Some(Rank::default()));
+        let apex = rank_in(&stats, "APEX", 7).unwrap();
+        assert_eq!((apex.division.as_str(), apex.decay), ("", Some(Decay { days: 10, at: 7 })));
+        assert_eq!(rank_in(&stats, "MISSING", 7), None);
     }
 }

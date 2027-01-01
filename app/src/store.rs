@@ -7,6 +7,28 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+pub const DAY: u64 = 24 * 60 * 60 * 1000;
+pub const SOON: i64 = 3;
+const TIERS: [&str; 10] = [
+    "IRON",
+    "BRONZE",
+    "SILVER",
+    "GOLD",
+    "PLATINUM",
+    "EMERALD",
+    "DIAMOND",
+    "MASTER",
+    "GRANDMASTER",
+    "CHALLENGER",
+];
+const DIVISIONS: [&str; 4] = ["IV", "III", "II", "I"];
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+pub struct Decay {
+    pub days: i64,
+    pub at: u64,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Rank {
@@ -15,6 +37,62 @@ pub struct Rank {
     pub lp: i64,
     pub wins: u32,
     pub losses: u32,
+    pub decay: Option<Decay>,
+}
+
+impl Rank {
+    fn days_per_game_and_most(&self) -> Option<(i64, i64)> {
+        match self.tier.as_str() {
+            "DIAMOND" => Some((7, 28)),
+            "MASTER" | "GRANDMASTER" | "CHALLENGER" => Some((1, 14)),
+            _ => None,
+        }
+    }
+
+    pub fn days_left(&self, at: u64) -> Option<i64> {
+        self.days_per_game_and_most()?;
+        let decay = self.decay?;
+        let passed = (at / DAY).saturating_sub(decay.at / DAY) as i64;
+        Some((decay.days - passed).max(0))
+    }
+
+    pub fn keep_decay(&mut self, old: &Rank, at: u64) {
+        let rule = self.days_per_game_and_most();
+        if self.decay.is_some() || rule != old.days_per_game_and_most() {
+            return;
+        }
+        let (Some((per_game, most)), Some(left)) = (rule, old.days_left(at)) else {
+            return;
+        };
+        let both = self.losses > 0 && old.losses > 0;
+        let games = |rank: &Rank| i64::from(rank.wins) + if both { i64::from(rank.losses) } else { 0 };
+        let fresh = (games(self) - games(old)).max(0);
+        self.decay = if fresh == 0 {
+            old.decay
+        } else {
+            Some(Decay {
+                days: (left + fresh * per_game).min(most),
+                at,
+            })
+        };
+    }
+
+    fn strength(&self) -> i64 {
+        let Some(tier) = TIERS.iter().position(|tier| *tier == self.tier) else {
+            return -1;
+        };
+        let division = DIVISIONS.iter().position(|d| *d == self.division).unwrap_or(0);
+        let base = if tier >= 7 { 2800 } else { tier * 400 + division * 100 };
+        (base as i64 + self.lp) * 10 + if tier >= 7 { tier as i64 } else { 0 }
+    }
+}
+
+pub fn decay_text(days: i64) -> String {
+    match days {
+        0 => "decays today".into(),
+        1 => "decays in 1 day".into(),
+        _ => format!("decays in {days} days"),
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
@@ -126,6 +204,20 @@ impl Data {
 
     pub fn get_mut(&mut self, id: &str) -> Option<&mut Account> {
         self.accounts.iter_mut().find(|a| a.id == id)
+    }
+
+    pub fn in_order(&self) -> Vec<Account> {
+        let mut list = self.accounts.clone();
+        if self.settings.by_rank {
+            let strength = |a: &Account| a.solo.as_ref().map_or(-1, Rank::strength);
+            list.sort_by(|a, b| {
+                strength(b)
+                    .cmp(&strength(a))
+                    .then(b.used_at.cmp(&a.used_at))
+                    .then(a.added_at.cmp(&b.added_at))
+            });
+        }
+        list
     }
 
     pub fn arrange(&mut self, ids: &[String]) {
@@ -277,6 +369,67 @@ mod tests {
         assert_eq!(old.settings, Settings::default());
     }
 
+    fn rank(tier: &str, division: &str, lp: i64) -> Rank {
+        Rank {
+            tier: tier.into(),
+            division: division.into(),
+            lp,
+            wins: 50,
+            losses: 40,
+            decay: None,
+        }
+    }
+
+    #[test]
+    fn decay_counts_down_by_itself_and_grows_with_games() {
+        let read = |tier: &str, days| Rank {
+            decay: Some(Decay { days, at: 5 * DAY }),
+            ..rank(tier, "", 20)
+        };
+        let old = read("MASTER", 10);
+        assert_eq!(old.days_left(5 * DAY + 9), Some(10));
+        assert_eq!(old.days_left(7 * DAY), Some(8));
+        assert_eq!(old.days_left(40 * DAY), Some(0));
+        assert_eq!(read("EMERALD", 10).days_left(5 * DAY), None);
+
+        let later = |tier: &str, wins, losses, old: &Rank| {
+            let mut fresh = Rank { wins, losses, ..rank(tier, "", 20) };
+            fresh.keep_decay(old, 7 * DAY);
+            fresh.days_left(7 * DAY)
+        };
+        assert_eq!(later("MASTER", 50, 40, &old), Some(8));
+        assert_eq!(later("GRANDMASTER", 51, 42, &old), Some(11));
+        assert_eq!(later("MASTER", 70, 60, &old), Some(14));
+        assert_eq!(later("MASTER", 50, 0, &old), Some(8));
+        assert_eq!(later("DIAMOND", 51, 0, &read("DIAMOND", 4)), Some(9));
+        assert_eq!(later("DIAMOND", 50, 40, &old), None);
+        assert_eq!(later("EMERALD", 50, 40, &read("DIAMOND", 4)), None);
+
+        let mut fresh = Rank { decay: Some(Decay { days: 14, at: 7 * DAY }), ..rank("MASTER", "", 0) };
+        fresh.keep_decay(&old, 7 * DAY);
+        assert_eq!(fresh.days_left(7 * DAY), Some(14));
+    }
+
+    #[test]
+    fn stronger_ranks_come_first_unless_the_order_is_own() {
+        let mut data = Data::default();
+        for (name, solo) in [
+            ("a", None),
+            ("b", Some(rank("DIAMOND", "IV", 99))),
+            ("c", Some(rank("MASTER", "", 300))),
+            ("d", Some(rank("DIAMOND", "I", 0))),
+            ("e", Some(rank("GRANDMASTER", "", 300))),
+            ("f", Some(Rank::default())),
+        ] {
+            let id = data.add(name, "TR1", "tr").unwrap();
+            data.get_mut(&id).unwrap().solo = solo;
+        }
+        let names = |data: &Data| data.in_order().iter().map(|a| a.name.clone()).collect::<String>();
+        assert_eq!(names(&data), "ecdbaf");
+        data.settings.by_rank = false;
+        assert_eq!(names(&data), "abcdef");
+    }
+
     #[test]
     fn arranging_never_loses_an_account() {
         let mut data = Data::default();
@@ -296,11 +449,11 @@ mod tests {
     #[test]
     fn known_puuid_wins_over_a_renamed_account() {
         let mut data = Data::default();
-        let a = data.add("Eski", "TR1", "tr").unwrap();
-        let b = data.add("Yeni", "TR1", "tr").unwrap();
+        let a = data.add("Before", "TR1", "tr").unwrap();
+        let b = data.add("After", "TR1", "tr").unwrap();
         data.get_mut(&a).unwrap().puuid = Some("p-1".into());
-        assert_eq!(data.find("p-1", "Yeni", "TR1"), Some(a));
-        assert_eq!(data.find("p-2", "yeni", "tr1"), Some(b));
-        assert_eq!(data.find("p-3", "Eski", "TR1"), None);
+        assert_eq!(data.find("p-1", "After", "TR1"), Some(a));
+        assert_eq!(data.find("p-2", "after", "tr1"), Some(b));
+        assert_eq!(data.find("p-3", "Before", "TR1"), None);
     }
 }

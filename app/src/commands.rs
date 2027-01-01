@@ -2,7 +2,7 @@ use crate::{
     client,
     engine::{self, Live},
     session,
-    store::{Account, Settings},
+    store::{now, Account, Rank, Settings},
     update,
     vault::{self, Login},
     App,
@@ -33,9 +33,12 @@ const TIERS: [&str; 11] = [
 ];
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct Row {
     #[serde(flatten)]
     account: Account,
+    decay: Option<i64>,
+    flex_decay: Option<i64>,
     ready: bool,
     login: Option<String>,
 }
@@ -65,10 +68,14 @@ pub fn load(app: AppHandle) -> View {
         .read(|d| (d.accounts.clone(), d.offline, d.settings.clone()));
     let live = state.live.lock().unwrap().clone();
     let update = state.update.lock().unwrap().clone();
+    let at = now();
+    let days = |rank: &Option<Rank>| rank.as_ref()?.days_left(at);
     View {
         accounts: accounts
             .into_iter()
             .map(|account| Row {
+                decay: days(&account.solo),
+                flex_decay: days(&account.flex),
                 ready: engine::has_session(&state.dir, &account),
                 login: vault::login_of(&state.dir, &account.id).map(|login| login.username),
                 account,
