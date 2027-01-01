@@ -1,4 +1,4 @@
-use crate::{engine, App};
+use crate::{engine, notify, show, App, TESTING};
 use serde::Serialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -19,7 +19,7 @@ use windows_sys::Win32::{
 pub const CURRENT: &str = env!("CARGO_PKG_VERSION");
 const REPO: &str = "kuzey1337/lol-accounts";
 const FILE: &str = "Accounts.exe";
-const EVERY: Duration = Duration::from_secs(6 * 60 * 60);
+const EVERY: Duration = Duration::from_secs(60 * 60);
 const RETRY: Duration = Duration::from_secs(5 * 60);
 const LARGEST: u64 = 100 * 1024 * 1024;
 const SPARES: usize = 5;
@@ -50,6 +50,8 @@ pub struct Status {
     text: String,
     percent: u8,
     release: Option<Release>,
+    #[serde(skip)]
+    told: String,
 }
 
 fn site(name: &str) -> Option<String> {
@@ -121,13 +123,46 @@ fn set(app: &AppHandle, f: impl FnOnce(&mut Status)) {
 
 fn begin(app: &AppHandle, step: Step) -> bool {
     let state = app.state::<App>();
-    let mut status = state.update.lock().unwrap();
-    if matches!(status.step, Step::Checking | Step::Loading) {
-        return false;
+    loop {
+        let mut status = state.update.lock().unwrap();
+        if status.step == Step::Loading || (status.step, step) == (Step::Checking, Step::Checking) {
+            return false;
+        }
+        if status.step != Step::Checking {
+            (status.step, status.percent) = (step, 0);
+            status.text.clear();
+            return true;
+        }
+        drop(status);
+        thread::sleep(Duration::from_millis(100));
     }
-    (status.step, status.percent) = (step, 0);
-    status.text.clear();
-    true
+}
+
+pub fn waiting(app: &AppHandle) -> Option<String> {
+    let state = app.state::<App>();
+    let status = state.update.lock().unwrap();
+    let release = status.release.as_ref()?;
+    (status.step != Step::Loading).then(|| release.version.clone())
+}
+
+fn announce(app: &AppHandle) {
+    let Some(version) = waiting(app) else {
+        return;
+    };
+    let state = app.state::<App>();
+    let told = std::mem::replace(&mut state.update.lock().unwrap().told, version.clone());
+    let seen = app
+        .get_webview_window("main")
+        .is_some_and(|window| window.is_focused().unwrap_or(false));
+    if told != version && !seen {
+        let _ = notify::new_version(app, &version);
+    }
+}
+
+fn every() -> Duration {
+    let wish = std::env::var("ACCOUNTS_EVERY").ok().filter(|_| TESTING);
+    wish.and_then(|text| text.parse().ok())
+        .map_or(EVERY, Duration::from_secs)
 }
 
 pub fn check(app: &AppHandle, quiet: bool) -> bool {
@@ -152,25 +187,35 @@ pub fn keep_checking(app: AppHandle) {
     thread::sleep(Duration::from_secs(3));
     loop {
         let worked = check(&app, true);
-        thread::sleep(if worked { EVERY } else { RETRY });
+        announce(&app);
+        thread::sleep(if worked { every() } else { RETRY });
     }
 }
 
-pub fn install(app: &AppHandle) {
+pub fn install_from_outside(app: &AppHandle) {
+    let app = app.clone();
+    thread::spawn(move || {
+        if !install(&app) && app.get_webview_window("main").is_none() {
+            show(&app);
+        }
+    });
+}
+
+pub fn install(app: &AppHandle) -> bool {
     let state = app.state::<App>();
     if engine::live(app, |l| l.busy.is_some()) {
         engine::tell(app, true, "Wait for the current sign in to finish");
-        return;
+        return false;
     }
     if !begin(app, Step::Loading) {
-        return;
+        return false;
     }
     engine::changed(app);
     let release = match latest(&state.web) {
         Ok(Some(release)) => Ok(release),
         Ok(None) => {
             set(app, |status| (status.step, status.release) = (Step::Latest, None));
-            return;
+            return false;
         }
         Err(text) => Err(text),
     };
@@ -187,10 +232,15 @@ pub fn install(app: &AppHandle) {
         restart(&exe)
     });
     match done {
-        Ok(()) => app.exit(0),
+        Ok(()) => {
+            notify::clear();
+            app.exit(0);
+            true
+        }
         Err(text) => {
             set(app, |status| (status.step, status.text) = (Step::Failed, text.into()));
             engine::tell(app, true, text);
+            false
         }
     }
 }

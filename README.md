@@ -23,7 +23,7 @@ Download [Accounts.exe](https://github.com/kuzey1337/lol-accounts/releases/lates
 - Drag accounts into the order you want
 - Shows all your usernames and passwords in one place and saves them to a file
 - 6 themes and any accent color
-- Tells you when a new version is out and updates itself
+- Tells you when a new version is out, even from the tray, and updates itself
 
 ## Your passwords
 

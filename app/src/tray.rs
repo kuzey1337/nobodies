@@ -1,7 +1,7 @@
 use crate::{
     engine, show,
     store::{decay_text, now, Account, Rank, SOON},
-    App, TESTING,
+    update, App, TESTING,
 };
 use std::{sync::atomic::Ordering, thread};
 use tauri::{
@@ -17,6 +17,7 @@ const PICK: &str = "account ";
 pub struct Look {
     lines: Vec<Line>,
     busy: bool,
+    update: Option<String>,
     tip: String,
 }
 
@@ -36,6 +37,7 @@ pub fn add(app: &AppHandle) -> tauri::Result<()> {
         .on_menu_event(|app, event| match event.id().as_ref() {
             "open" => show(app),
             "cancel" => app.state::<App>().stop.store(true, Ordering::Relaxed),
+            "update" => update::install_from_outside(app),
             "quit" => app.exit(0),
             other => {
                 if let Some(id) = other.strip_prefix(PICK) {
@@ -106,6 +108,10 @@ fn build(app: &AppHandle, look: &Look) -> tauri::Result<Menu<tauri::Wry>> {
     if look.busy {
         menu.append(&MenuItem::with_id(app, "cancel", "Cancel", true, None::<&str>)?)?;
     }
+    if let Some(version) = &look.update {
+        let text = format!("Update to {version}");
+        menu.append(&MenuItem::with_id(app, "update", text, !look.busy, None::<&str>)?)?;
+    }
     menu.append(&MenuItem::with_id(app, "open", "Open", true, None::<&str>)?)?;
     menu.append(&MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?)?;
     Ok(menu)
@@ -128,10 +134,14 @@ fn look(app: &AppHandle) -> Look {
             }
         })
         .collect();
+    let update = update::waiting(app);
+    let news = update.as_ref().map(|version| format!("Version {version} is out"));
+    let tips: Vec<_> = engine::decay_notice(app).into_iter().chain(news).collect();
     Look {
         lines,
         busy: live.busy.is_some(),
-        tip: engine::decay_notice(app).unwrap_or_else(|| "Accounts".into()),
+        update,
+        tip: if tips.is_empty() { "Accounts".into() } else { tips.join("\n") },
     }
 }
 

@@ -5,6 +5,7 @@ mod commands;
 mod engine;
 mod loader;
 mod login;
+mod notify;
 mod session;
 mod store;
 mod tray;
@@ -227,7 +228,10 @@ fn main() {
             } else if let Some(text) = engine::decay_notice(&handle) {
                 engine::tell(&handle, true, text);
             }
-            thread::spawn(update::tidy);
+            thread::spawn(|| {
+                notify::clear();
+                update::tidy();
+            });
             let checker = handle.clone();
             thread::spawn(move || update::keep_checking(checker));
             let tray = tray::add(&handle).is_ok();
