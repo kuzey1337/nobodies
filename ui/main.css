@@ -684,6 +684,7 @@ button.line:hover svg { color: var(--fg); transform: translateX(3px); }
 }
 
 #toast.on { opacity: 1; transform: none; pointer-events: auto; }
+[data-view="settings"] #toast { bottom: 12px; }
 #toast.bad { border-color: color-mix(in oklab, var(--red) 55%, transparent); }
 
 @media (prefers-reduced-motion: reduce) {

@@ -82,8 +82,12 @@ pub fn tell_missed(app: &AppHandle) {
 }
 
 pub fn decay_notice(app: &AppHandle) -> Option<String> {
+    let store = &app.state::<App>().store;
+    if !store.read(|d| d.settings.decay) {
+        return None;
+    }
     let at = now();
-    let mut soon: Vec<_> = app.state::<App>().store.read(|d| {
+    let mut soon: Vec<_> = store.read(|d| {
         d.accounts
             .iter()
             .filter_map(|a| Some((a.solo.as_ref()?.days_left(at)?, a.name.clone())))

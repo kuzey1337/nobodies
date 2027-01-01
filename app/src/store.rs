@@ -156,6 +156,7 @@ pub struct Settings {
     pub theme: String,
     pub accent: String,
     pub by_rank: bool,
+    pub decay: bool,
     pub tray: bool,
     pub motion: bool,
 }
@@ -166,6 +167,7 @@ impl Default for Settings {
             theme: THEMES[0].0.into(),
             accent: "#bb9af7".into(),
             by_rank: true,
+            decay: true,
             tray: true,
             motion: true,
         }

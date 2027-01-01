@@ -157,7 +157,7 @@ function drawRank(at, account) {
 
 function drawDecay(node, { solo, decay }) {
   const known = decay != null;
-  say(node, !decays(solo) ? "" : known ? decayText(decay) : "Decay ?");
+  say(node, !data.settings.decay || !decays(solo) ? "" : known ? decayText(decay) : "Decay ?");
   node.classList.toggle("soon", known && decay <= 3);
   node.classList.toggle("late", known && decay <= 1);
   node.title = known ? "" : "LoL tells this only for the open account. Open it once to see the days";
@@ -189,7 +189,7 @@ function drawCard(at, account, index) {
   say(at.note, account.note);
   drawDecay(at.decay, account);
   say(at.state, mine || queue.includes(account.id) ? "" : isOpen(account) ? "Open" : canOpen(account) ? "" : "Sign in");
-  at.row.title = account.flex?.tier ? [`Flex: ${rankName(account.flex)}`, `${account.flex.lp} LP`, account.flexDecay != null && decayText(account.flexDecay).toLowerCase()].filter(Boolean).join(", ") : "";
+  at.row.title = account.flex?.tier ? [`Flex: ${rankName(account.flex)}`, `${account.flex.lp} LP`, data.settings.decay && account.flexDecay != null && decayText(account.flexDecay).toLowerCase()].filter(Boolean).join(", ") : "";
   drawRank(at, account);
 }
 

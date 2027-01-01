@@ -114,8 +114,8 @@ fn build(app: &AppHandle, look: &Look) -> tauri::Result<Menu<tauri::Wry>> {
 fn look(app: &AppHandle) -> Look {
     let state = app.state::<App>();
     let live = state.live.lock().unwrap().clone();
-    let accounts = state.store.read(|d| d.in_order());
-    let at = now();
+    let (accounts, decay) = state.store.read(|d| (d.in_order(), d.settings.decay));
+    let at = decay.then(now);
     let lines = accounts
         .iter()
         .map(|account| {
@@ -148,12 +148,12 @@ fn line(account: &Account, about: &str) -> String {
     text.replace('&', "&&")
 }
 
-fn about(account: &Account, at: u64) -> String {
+fn about(account: &Account, at: Option<u64>) -> String {
     let Some(solo) = account.solo.as_ref().filter(|rank| !rank.tier.is_empty()) else {
         return String::new();
     };
     let rank = rank_name(solo);
-    match solo.days_left(at).filter(|days| *days <= SOON) {
+    match at.and_then(|at| solo.days_left(at)).filter(|days| *days <= SOON) {
         Some(days) => format!("{rank}, {}", decay_text(days)),
         None => rank,
     }
@@ -187,7 +187,7 @@ mod tests {
             }),
             ..Account::default()
         };
-        let text = |account: &Account| line(account, &about(account, 0));
+        let text = |account: &Account| line(account, &about(account, Some(0)));
         assert_eq!(text(&account), "Salt && Pepper #EUW\tMaster 210 LP");
         let solo = account.solo.as_mut().unwrap();
         (solo.tier, solo.division) = ("DIAMOND".into(), "II".into());
@@ -195,6 +195,10 @@ mod tests {
         assert_eq!(
             text(&account),
             "Salt && Pepper #EUW\tDiamond II 210 LP, decays in 1 day"
+        );
+        assert_eq!(
+            line(&account, &about(&account, None)),
+            "Salt && Pepper #EUW\tDiamond II 210 LP"
         );
         assert_eq!(text(&Account::default()), "New account");
     }
