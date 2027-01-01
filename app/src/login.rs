@@ -178,6 +178,11 @@ fn write(node: &Node, text: &str) -> windows::core::Result<()> {
     unsafe { value.SetValue(&BSTR::from(text)) }
 }
 
+fn write_login(form: &Form, login: &Login) -> windows::core::Result<()> {
+    write(form.username, &login.username)?;
+    write(form.password, &login.password)
+}
+
 fn press(node: &Node) -> windows::core::Result<()> {
     let button: IUIAutomationInvokePattern = pattern(node, UIA_InvokePatternId)?;
     unsafe { button.Invoke() }
@@ -262,9 +267,7 @@ fn fill(reader: &Reader, login: &Login) -> Option<HashSet<String>> {
         if stay_signed_in(reader, &screen, &form) {
             continue;
         }
-        if write(form.username, &login.username).is_err()
-            || write(form.password, &login.password).is_err()
-        {
+        if write_login(&form, login).is_err() {
             thread::sleep(TICK);
             continue;
         }
@@ -275,7 +278,7 @@ fn fill(reader: &Reader, login: &Login) -> Option<HashSet<String>> {
             let Some(form) = screen.form() else { break };
             if let Some(submit) = form.submit.filter(|node| node.enabled) {
                 let texts = screen.texts();
-                if press(submit).is_ok() {
+                if write_login(&form, login).and_then(|_| press(submit)).is_ok() {
                     return Some(texts);
                 }
             }
@@ -363,25 +366,23 @@ pub fn run<T>(
         return Outcome::NoForm;
     };
     let start = Instant::now();
-    loop {
+    let texts = loop {
         if stop.load(Ordering::Relaxed) {
             return Outcome::Stopped;
         }
         if let Some(who) = signed_in() {
             return Outcome::Done(who);
         }
-        if reader.look().is_some_and(|screen| screen.form().is_some()) {
-            break;
-        }
         if start.elapsed() > FORM_LIMIT {
             return Outcome::NoForm;
         }
+        if reader.look().is_some_and(|screen| screen.form().is_some()) {
+            say("Signing in", false);
+            if let Some(texts) = fill(&reader, login) {
+                break texts;
+            }
+        }
         thread::sleep(TICK);
-    }
-
-    say("Signing in", false);
-    let Some(texts) = fill(&reader, login) else {
-        return Outcome::NoForm;
     };
 
     let sent = Instant::now();
