@@ -1,5 +1,5 @@
 use crate::{
-    engine, show,
+    accept, engine, show,
     store::{now, Account, Rank, SOON},
     update,
     words::Words,
@@ -19,6 +19,7 @@ const PICK: &str = "account ";
 pub struct Look {
     lines: Vec<Line>,
     busy: bool,
+    accept: bool,
     update: Option<String>,
     tip: String,
     words: Words,
@@ -41,6 +42,10 @@ pub fn add(app: &AppHandle) -> tauri::Result<()> {
             "open" => show(app),
             "cancel" => app.state::<App>().stop.store(true, Ordering::Relaxed),
             "update" => update::install_from_outside(app),
+            "accept" => {
+                let on = app.state::<App>().store.read(|d| d.settings.accept);
+                accept::set(app, !on);
+            }
             "quit" => app.exit(0),
             other => {
                 if let Some(id) = other.strip_prefix(PICK) {
@@ -116,6 +121,8 @@ fn build(app: &AppHandle, look: &Look) -> tauri::Result<Menu<tauri::Wry>> {
     if let Some(version) = &look.update {
         menu.append(&item("update", &words.fill("Update to {0}", &[version]), !look.busy)?)?;
     }
+    let text = words.say("Auto accept");
+    menu.append(&CheckMenuItem::with_id(app, "accept", text, true, look.accept, None::<&str>)?)?;
     menu.append(&item("open", words.say("Open the list"), true)?)?;
     menu.append(&item("quit", words.say("Quit"), true)?)?;
     Ok(menu)
@@ -125,7 +132,9 @@ fn look(app: &AppHandle) -> Look {
     let state = app.state::<App>();
     let words = Words::of(app);
     let live = state.live.lock().unwrap().clone();
-    let (accounts, decay) = state.store.read(|d| (d.in_order(), d.settings.decay));
+    let (accounts, decay, accept) = state
+        .store
+        .read(|d| (d.in_order(), d.settings.decay, d.settings.accept));
     let at = decay.then(now);
     let lines = accounts
         .iter()
@@ -145,6 +154,7 @@ fn look(app: &AppHandle) -> Look {
     Look {
         lines,
         busy: live.busy.is_some(),
+        accept,
         update,
         tip: if tips.is_empty() { words.say("Accounts").into() } else { tips.join("\n") },
         words,

@@ -15,6 +15,8 @@ const ACCENTS = { Purple: "#bb9af7", Blue: "#7aa2f7", Cyan: "#7dcfff", Teal: "#7
 const DEFAULT_ICON = 29;
 const FIND_FROM = 7;
 const DIAMOND = TIERS.indexOf("diamond");
+const switches = $("options").querySelectorAll("[role=switch]");
+const wait = $("accept-wait");
 
 let data = null;
 let shown = [];
@@ -473,7 +475,9 @@ function buildSettings() {
   input.oninput = () => drawSettings({ ...data.settings, accent: input.value });
   input.onchange = () => change({ accent: input.value });
   dot("label", { class: "dot own", title: t("Custom color") }, "", input);
-  for (const button of $("options").children) {
+  wait.oninput = () => drawSettings({ ...data.settings, acceptWait: wait.valueAsNumber });
+  wait.onchange = () => change({ acceptWait: wait.valueAsNumber });
+  for (const button of switches) {
     const { key } = button.dataset;
     button.onclick = () => change({ [key]: !data.settings[key] });
   }
@@ -502,7 +506,12 @@ function drawSettings(settings = data.settings) {
   if (own) custom.style.setProperty("--dot", accent);
   else custom.style.removeProperty("--dot");
   $("own").value = accent;
-  for (const node of $("options").children) node.setAttribute("aria-checked", String(settings[node.dataset.key]));
+  for (const node of switches) node.setAttribute("aria-checked", String(settings[node.dataset.key]));
+  $("accept-more").classList.toggle("on", settings.accept);
+  $("accept-more").inert = !settings.accept;
+  wait.value = settings.acceptWait;
+  wait.style.setProperty("--at", settings.acceptWait / wait.max);
+  say(wait.nextElementSibling, settings.acceptWait ? t("After {0} s", settings.acceptWait) : t("Instantly"));
 }
 
 function showMenu(account, button) {

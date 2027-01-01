@@ -82,6 +82,17 @@
         <div id="options">
           <button role="switch" data-key="byRank"><span>Sort by rank</span><i></i></button>
           <button role="switch" data-key="decay"><span>Decay warning</span><i></i></button>
+          <button role="switch" data-key="accept"><span>Auto accept</span><i></i></button>
+          <div class="fold" id="accept-more" inert>
+            <div>
+              <div class="slide">
+                <label for="accept-wait">When to accept</label>
+                <input type="range" id="accept-wait" min="0" max="8" />
+                <output for="accept-wait"></output>
+              </div>
+              <button role="switch" data-key="acceptOnce"><span>Turn off after one game</span><i></i></button>
+            </div>
+          </div>
           <button role="switch" data-key="tray"><span>Minimize and close to tray</span><i></i></button>
           <button role="switch" data-key="motion"><span>Animations</span><i></i></button>
         </div>

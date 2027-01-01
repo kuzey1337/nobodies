@@ -157,11 +157,17 @@ impl Local {
         read_body(answer)
     }
 
-    fn post(&self, path: &str) {
-        let _ = local_agent()
+    pub fn post(&self, path: &str) -> bool {
+        local_agent()
             .post(&format!("{}{path}", self.base))
             .set("Authorization", &self.key)
-            .call();
+            .send_bytes(&[])
+            .is_ok()
+    }
+
+    pub fn phase(&self) -> Option<String> {
+        let phase = self.get("/lol-gameflow/v1/gameflow-phase", &[]).ok()?;
+        phase.as_str().map(Into::into)
     }
 }
 
@@ -243,9 +249,8 @@ pub fn in_game(paths: &Paths) -> bool {
         return true;
     }
     league(paths)
-        .and_then(|lcu| lcu.get("/lol-gameflow/v1/gameflow-phase", &[]).ok())
-        .and_then(|phase| phase.as_str().map(|p| BUSY_PHASES.contains(&p)))
-        .unwrap_or(false)
+        .and_then(|lcu| lcu.phase())
+        .is_some_and(|phase| BUSY_PHASES.contains(&phase.as_str()))
 }
 
 pub fn close_all(paths: &Paths) -> bool {

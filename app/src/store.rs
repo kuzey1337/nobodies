@@ -10,6 +10,7 @@ use std::{
 
 pub const DAY: u64 = 24 * 60 * 60 * 1000;
 pub const SOON: i64 = 3;
+const LONGEST_WAIT: u8 = 8;
 const TIERS: [&str; 10] = [
     "IRON",
     "BRONZE",
@@ -88,7 +89,6 @@ impl Rank {
     }
 }
 
-
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Account {
@@ -151,6 +151,9 @@ pub struct Settings {
     pub accent: String,
     pub by_rank: bool,
     pub decay: bool,
+    pub accept: bool,
+    pub accept_once: bool,
+    pub accept_wait: u8,
     pub tray: bool,
     pub motion: bool,
     pub language: String,
@@ -163,6 +166,9 @@ impl Default for Settings {
             accent: "#bb9af7".into(),
             by_rank: true,
             decay: true,
+            accept: false,
+            accept_once: false,
+            accept_wait: 3,
             tray: true,
             motion: true,
             language: LANGUAGES[0].into(),
@@ -175,6 +181,7 @@ impl Settings {
         let digits = self.accent.strip_prefix('#').unwrap_or_default();
         THEMES.iter().any(|(name, _)| *name == self.theme)
             && LANGUAGES.contains(&self.language.as_str())
+            && self.accept_wait <= LONGEST_WAIT
             && digits.len() == 6
             && digits.bytes().all(|b| b.is_ascii_hexdigit())
     }
@@ -356,6 +363,12 @@ mod tests {
             ..Settings::default()
         };
         assert!(with("plum", "#7AA2f7").is_valid());
+        let waiting = |accept_wait| Settings {
+            accept_wait,
+            ..Settings::default()
+        };
+        assert!(waiting(0).is_valid() && waiting(8).is_valid() && !waiting(9).is_valid());
+        assert!(!Settings::default().accept);
         for (theme, accent) in [
             ("neon", "#7aa2f7"),
             ("plum", "red"),

@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod accept;
 mod client;
 mod commands;
 mod engine;
@@ -90,7 +91,7 @@ fn browser_args() -> String {
 fn open_window(app: &AppHandle) -> tauri::Result<()> {
     let state = app.state::<App>();
     let (frame, [r, g, b]) = state.store.read(|d| (d.frame, d.settings.background()));
-    let (w, h) = frame.map_or((480.0, 600.0), |f| (f.w, f.h));
+    let (w, h) = frame.map_or((480.0, 644.0), |f| (f.w, f.h));
     let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
         .title("Accounts")
         .inner_size(w, h)
@@ -248,6 +249,8 @@ fn main() {
             });
             let checker = handle.clone();
             thread::spawn(move || update::keep_checking(checker));
+            let accepter = handle.clone();
+            thread::spawn(move || accept::watch(accepter));
             let tray = tray::add(&handle).is_ok();
             app.state::<App>().tray.store(tray, Ordering::Relaxed);
             let ids: Vec<_> = app

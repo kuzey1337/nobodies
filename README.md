@@ -19,6 +19,7 @@ Download [Accounts.exe](https://github.com/kuzey1337/lol-accounts/releases/lates
 - Shows how many days are left until an account decays and warns you in time, you can turn it off
 - Opens an account's League of Graphs page with one click
 - Lets you appear offline, if you have [Deceive](https://github.com/molenzwiebel/deceive)
+- Accepts matches for you if you turn it on, instantly or after a few seconds. Riot's rules don't mention this, so it's your own risk
 - Stays in the tray when you close it, right click the icon to switch accounts
 - Drag accounts into the order you want
 - Shows all your usernames and passwords in one place and saves them to a file
