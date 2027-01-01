@@ -1,3 +1,4 @@
+use crate::words::LANGUAGES;
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -87,13 +88,6 @@ impl Rank {
     }
 }
 
-pub fn decay_text(days: i64) -> String {
-    match days {
-        0 => "decays today".into(),
-        1 => "decays in 1 day".into(),
-        _ => format!("decays in {days} days"),
-    }
-}
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
@@ -159,6 +153,7 @@ pub struct Settings {
     pub decay: bool,
     pub tray: bool,
     pub motion: bool,
+    pub language: String,
 }
 
 impl Default for Settings {
@@ -170,6 +165,7 @@ impl Default for Settings {
             decay: true,
             tray: true,
             motion: true,
+            language: LANGUAGES[0].into(),
         }
     }
 }
@@ -178,6 +174,7 @@ impl Settings {
     pub fn is_valid(&self) -> bool {
         let digits = self.accent.strip_prefix('#').unwrap_or_default();
         THEMES.iter().any(|(name, _)| *name == self.theme)
+            && LANGUAGES.contains(&self.language.as_str())
             && digits.len() == 6
             && digits.bytes().all(|b| b.is_ascii_hexdigit())
     }

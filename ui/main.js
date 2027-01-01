@@ -24,10 +24,40 @@ let toastTimer = 0;
 let drag = null;
 let droppedAt = -1000;
 let keys = [];
+let language = "";
+let words = {};
 const art = new Map();
 const cards = new Map();
+const turkish = await invoke("turkish");
+const fixed = fixedTexts();
 
 fillIcons();
+
+function t(text, ...parts) {
+  return (words[text] ?? text).replace(/\{(\d)\}/g, (blank, n) => parts[n] ?? blank);
+}
+
+function fixedTexts() {
+  const found = [];
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+    for (const key of node.nodeType === Node.TEXT_NODE ? ["data"] : ["title", "placeholder", "ariaLabel"]) {
+      if (node[key]?.trim()) found.push([node, key, node[key]]);
+    }
+  }
+  return found;
+}
+
+function relabel() {
+  language = data.settings.language;
+  words = language === "tr" ? turkish : {};
+  document.documentElement.lang = language;
+  for (const [node, key, text] of fixed) node[key] = t(text);
+  if (document.body.dataset.view === "settings") say($("heading"), t("Settings"));
+  cards.clear();
+  for (const id of ["rows", "themes", "accents"]) $(id).replaceChildren();
+  buildSettings();
+}
 
 const still = () => calm.matches || !data.settings.motion;
 const animate = (node, frames, duration = 380) => (still() ? null : node.animate(frames, { duration, easing: EASE }));
@@ -64,11 +94,11 @@ function strength(rank) {
 }
 
 const decays = (rank) => TIERS.indexOf(rank?.tier?.toLowerCase()) >= DIAMOND;
-const decayText = (days) => (days === 0 ? "Decays today" : `Decay in ${days} ${days === 1 ? "day" : "days"}`);
+const decayText = (days) => t(days === 0 ? "Decays today" : days === 1 ? "Decay in 1 day" : "Decay in {0} days", days);
 
 function games({ wins, losses }) {
-  if (losses) return `${wins}W ${losses}L  ${Math.round((wins / (wins + losses)) * 100)}%`;
-  return wins ? `${wins} wins` : "";
+  if (losses) return t("{0}W {1}L  {2}%", wins, losses, Math.round((wins / (wins + losses)) * 100));
+  return wins ? t("{0} wins", wins) : "";
 }
 
 const isOpen = (account) => data.live.league && data.live.active === account.id;
@@ -76,10 +106,10 @@ const canOpen = (account) => account.ready || account.login;
 
 function rankLine(account) {
   const { busy, queue } = data.live;
-  if (busy?.id === account.id) return { text: busy.step, warn: busy.hand };
-  if (queue.includes(account.id)) return { text: "Waiting" };
-  if (account.problem) return { text: account.problem, warn: true };
-  if (account.missing) return { text: "Not found in this region", warn: true };
+  if (busy?.id === account.id) return { text: t(busy.step), warn: busy.hand };
+  if (queue.includes(account.id)) return { text: t("Waiting") };
+  if (account.problem) return { text: t(account.problem), warn: true };
+  if (account.missing) return { text: t("Not found in this region"), warn: true };
   if (account.solo) {
     const { decay, ...rank } = account.solo;
     return { rank };
@@ -125,9 +155,9 @@ function card(id) {
       "div",
       { class: "end" },
       at.state,
-      button("pill graphs", "Open League of Graphs", [icon("chart"), el("span", {}, "Graphs")], () => invoke("profile", { id })),
-      button("pill stop", "", ["Cancel"], () => invoke("cancel")),
-      button("tool more", "More", [icon("more")], (self) => showMenu(mine(), self)),
+      button("pill graphs", t("Open League of Graphs"), [icon("chart"), el("span", {}, "Graphs")], () => invoke("profile", { id })),
+      button("pill stop", "", [t("Cancel")], () => invoke("cancel")),
+      button("tool more", t("More"), [icon("more")], (self) => showMenu(mine(), self)),
     ),
   );
   at.row.dataset.id = id;
@@ -146,7 +176,7 @@ function drawRank(at, account) {
     crest.style.visibility = "hidden";
     picture(crest, "crest", { tier: rank.tier || "unranked" });
     at.rank.dataset.tier = rank.tier.toLowerCase();
-    at.rank.replaceChildren(crest, el("b", {}, rank.tier ? rankName(rank) : "Unranked"));
+    at.rank.replaceChildren(crest, el("b", {}, rank.tier ? rankName(rank) : t("Unranked")));
     if (rank.tier) at.rank.append(el("span", { class: "lp" }, `${rank.lp} LP`), el("span", { class: "games" }, games(rank)));
   } else {
     at.rank.dataset.tier = "";
@@ -157,10 +187,10 @@ function drawRank(at, account) {
 
 function drawDecay(node, { solo, decay }) {
   const known = decay != null;
-  say(node, !data.settings.decay || !decays(solo) ? "" : known ? decayText(decay) : "Decay ?");
+  say(node, !data.settings.decay || !decays(solo) ? "" : known ? decayText(decay) : t("Decay ?"));
   node.classList.toggle("soon", known && decay <= 3);
   node.classList.toggle("late", known && decay <= 1);
-  node.title = known ? "" : "LoL tells this only for the open account. Open it once to see the days";
+  node.title = known ? "" : t("LoL tells this only for the open account. Open it once to see the days");
 }
 
 function drawCard(at, account, index) {
@@ -178,7 +208,7 @@ function drawCard(at, account, index) {
   at.face.classList.toggle("unknown", !account.icon);
   picture(at.img, "icon", { id: account.icon ?? DEFAULT_ICON });
   say(at.level, account.level ? String(account.level) : "");
-  const name = account.name || account.login || "New account";
+  const name = account.name || account.login || t("New account");
   const title = JSON.stringify([name, account.tag]);
   if (at.title !== title) {
     at.name.replaceChildren(name, ...(account.tag ? [el("i", {}, ` #${account.tag}`)] : []));
@@ -188,7 +218,7 @@ function drawCard(at, account, index) {
   say(at.region, account.name ? account.region.toUpperCase() : "");
   say(at.note, account.note);
   drawDecay(at.decay, account);
-  say(at.state, mine || queue.includes(account.id) ? "" : isOpen(account) ? "Open" : canOpen(account) ? "" : "Sign in");
+  say(at.state, mine || queue.includes(account.id) ? "" : isOpen(account) ? t("Open") : canOpen(account) ? "" : t("Sign in"));
   at.row.title = account.flex?.tier ? [`Flex: ${rankName(account.flex)}`, `${account.flex.lp} LP`, data.settings.decay && account.flexDecay != null && decayText(account.flexDecay).toLowerCase()].filter(Boolean).join(", ") : "";
   drawRank(at, account);
 }
@@ -327,6 +357,7 @@ function drop(keep) {
 
 function draw() {
   if (drag?.on) return;
+  if (language !== data.settings.language) relabel();
   const { accounts, live } = data;
   const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
   const textOf = (a) => `${a.name}#${a.tag} ${a.login ?? ""} ${a.region} ${a.note} ${a.solo?.tier ?? ""}`.toLowerCase();
@@ -336,7 +367,7 @@ function draw() {
   place();
   $("empty").classList.toggle("on", !accounts.length);
   const banner = $("banner");
-  if (live.stranger) say(banner.querySelector("p"), `${live.stranger.name}#${live.stranger.tag} is signed in to Riot`);
+  if (live.stranger) say(banner.querySelector("p"), t("{0} is signed in to Riot", `${live.stranger.name}#${live.stranger.tag}`));
   banner.classList.toggle("on", Boolean(live.stranger) && !live.busy);
   drawPresence(data.offline);
   drawSettings();
@@ -358,15 +389,15 @@ function drawUpdate() {
   const { step, text, percent, release } = data.update;
   const loading = step === "loading";
   const news = $("news");
-  if (release) say(news.querySelector("p"), loading ? `Downloading ${release.version}, ${percent}%` : `Version ${release.version} is out`);
+  if (release) say(news.querySelector("p"), loading ? t("Downloading {0}, {1}%", release.version, percent) : t("Version {0} is out", release.version));
   news.querySelector("button").disabled = loading;
   news.querySelector("button").hidden = loading;
   news.classList.toggle("on", Boolean(release));
   const [about, button] = $("version").children;
-  say(about.children[0], `Version ${data.version}`);
-  say(about.children[1], step === "failed" ? text : step === "latest" ? "Up to date" : "");
+  say(about.children[0], t("Version {0}", data.version));
+  say(about.children[1], step === "failed" ? t(text) : step === "latest" ? t("Up to date") : "");
   about.children[1].className = step === "failed" ? "warn" : "";
-  say(button, loading ? `Downloading ${percent}%` : step === "checking" ? "Checking" : release ? `Update to ${release.version}` : "Check for updates");
+  say(button, loading ? t("Downloading {0}%", percent) : step === "checking" ? t("Checking") : release ? t("Update to {0}", release.version) : t("Check for updates"));
   button.disabled = loading || step === "checking";
   button.classList.toggle("ready", Boolean(release) && !loading);
 }
@@ -383,26 +414,26 @@ async function copy(text, label) {
 async function openLogins() {
   const found = new Map((await invoke("logins")).map((key) => [key.id, key.login]));
   keys = inOrder(data.accounts).map((account) => ({ account, login: found.get(account.id) }));
-  const bit = (text, label) => el("button", { class: "bit", title: `Copy ${label.toLowerCase()}`, onclick: () => copy(text, label) }, el("span", {}, text), icon("copy"));
+  const bit = (text, label) => el("button", { class: "bit", title: t(`Copy ${label.toLowerCase()}`), onclick: () => copy(text, label) }, el("span", {}, text), icon("copy"));
   $("keys").replaceChildren(
     ...keys.map(({ account, login }) =>
       el(
         "div",
         { class: "key" },
         el("b", {}, account.name || login?.username || "", account.tag && el("i", {}, ` #${account.tag}`)),
-        login ? el("div", { class: "pair" }, bit(login.username, "Username"), bit(login.password, "Password")) : el("p", {}, "No password, signs in through Riot"),
+        login ? el("div", { class: "pair" }, bit(login.username, "Username"), bit(login.password, "Password")) : el("p", {}, t("No password, signs in through Riot")),
       ),
     ),
   );
   $("keys").scrollTop = 0;
   $("copy-all").disabled = $("export").disabled = !keys.some((key) => key.login);
-  openView("logins", "Usernames and passwords");
+  openView("logins", t("Usernames and passwords"));
 }
 
 function loginsAsText() {
   return keys
     .map(({ account, login }) => {
-      const about = [account.name && `${account.name} #${account.tag}`, account.region.toUpperCase(), !login && "signs in through Riot"].filter(Boolean).join(", ");
+      const about = [account.name && `${account.name} #${account.tag}`, account.region.toUpperCase(), !login && t("signs in through Riot")].filter(Boolean).join(", ");
       return login ? `# ${about}\r\n${login.username}:${login.password}\r\n` : `# ${about}\r\n`;
     })
     .join("\r\n");
@@ -420,9 +451,10 @@ async function setOffline(on) {
 }
 
 function buildSettings() {
+  for (const button of $("language").querySelectorAll("button")) button.onclick = () => change({ language: button.dataset.name });
   for (const [name, label] of Object.entries(THEMES)) {
     const mini = el("span", { class: "mini", data: { theme: name } });
-    const button = el("button", { class: "look", onclick: () => change({ theme: name }) }, mini, label);
+    const button = el("button", { class: "look", onclick: () => change({ theme: name }) }, mini, t(label));
     button.setAttribute("role", "radio");
     button.dataset.name = name;
     $("themes").append(button);
@@ -435,12 +467,12 @@ function buildSettings() {
     return node;
   };
   for (const [name, color] of Object.entries(ACCENTS)) {
-    dot("button", { class: "dot", title: name, onclick: () => change({ accent: color }) }, color).dataset.color = color;
+    dot("button", { class: "dot", title: t(name), onclick: () => change({ accent: color }) }, color).dataset.color = color;
   }
   const input = el("input", { type: "color", id: "own" });
   input.oninput = () => drawSettings({ ...data.settings, accent: input.value });
   input.onchange = () => change({ accent: input.value });
-  dot("label", { class: "dot own", title: "Custom color" }, "", input);
+  dot("label", { class: "dot own", title: t("Custom color") }, "", input);
   for (const button of $("options").children) {
     const { key } = button.dataset;
     button.onclick = () => change({ [key]: !data.settings[key] });
@@ -455,6 +487,7 @@ function change(part) {
 
 function drawSettings(settings = data.settings) {
   const { theme, accent } = settings;
+  for (const node of $("language").querySelectorAll("button")) node.setAttribute("aria-checked", String(node.dataset.name === settings.language));
   const root = document.documentElement;
   root.dataset.theme = theme;
   root.dataset.motion = settings.motion ? "on" : "off";
@@ -484,7 +517,7 @@ function showMenu(account, button) {
         },
       },
       icon(name),
-      el("span", {}, label),
+      el("span", {}, t(label)),
     );
   const close = (run) => () => {
     menu.hidden = true;
@@ -503,7 +536,7 @@ function showMenu(account, button) {
           invoke("remove", { id: account.id });
         } else {
           self.classList.add("sure");
-          self.querySelector("span").textContent = "Remove it?";
+          self.querySelector("span").textContent = t("Remove it?");
         }
       },
       "bad",
@@ -541,8 +574,8 @@ function checkForm() {
     const lines = parseLines($("lines").value);
     list = lines.list;
     ok = list.length > 0 && !lines.bad.length;
-    say(form.querySelector(".hint"), lines.bad.length ? `Line ${lines.bad[0]} needs username:password` : "");
-    say($("save"), list.length > 1 ? `Add ${list.length}` : "Add");
+    say(form.querySelector(".hint"), lines.bad.length ? t("Line {0} needs username:password", lines.bad[0]) : "");
+    say($("save"), list.length > 1 ? t("Add {0}", list.length) : t("Add"));
   } else if (kind === "edit") {
     ok = username ? Boolean(password || editing.login) : !editing.login && !password;
   }
@@ -552,8 +585,8 @@ function checkForm() {
 
 function setKind(kind) {
   form.dataset.form = kind;
-  say($("several"), kind === "many" ? "Add one" : "Add several");
-  say($("save"), kind === "edit" ? "Save" : "Add");
+  say($("several"), t(kind === "many" ? "Add one" : "Add several"));
+  say($("save"), t(kind === "edit" ? "Save" : "Add"));
   checkForm();
 }
 
@@ -568,12 +601,12 @@ function openView(view, heading) {
 
 function openForm(account) {
   editing = account;
-  openView("form", account ? account.name || account.login || "Account" : "Add account");
+  openView("form", account ? account.name || account.login || t("Account") : t("Add account"));
   form.reset();
   hidePassword(true);
   $("username").value = account?.login ?? "";
   $("note").value = account?.note ?? "";
-  $("password").placeholder = account?.login ? "Unchanged" : "";
+  $("password").placeholder = account?.login ? t("Unchanged") : "";
   setKind(account ? "edit" : "one");
   $(account?.login ? "password" : "username").focus({ preventScroll: true });
   if (account?.login) fillPassword(account.id);
@@ -592,26 +625,26 @@ function goBack() {
   if (document.body.dataset.view === "logins") {
     keys = [];
     $("keys").replaceChildren();
-    return openView("settings", "Settings");
+    return openView("settings", t("Settings"));
   }
-  openView("list", "Accounts");
+  openView("list", t("Accounts"));
   form.reset();
   document.activeElement?.blur();
 }
 
 function hidePassword(hide) {
   $("password").type = hide ? "password" : "text";
-  $("peek").title = hide ? "Show password" : "Hide password";
+  $("peek").title = t(hide ? "Show password" : "Hide password");
   $("peek").replaceChildren(icon(hide ? "eye" : "hidden"));
 }
 
 function toast(text, bad = false, action = null) {
   const box = $("toast");
   const [label, button] = box.children;
-  label.textContent = text;
+  label.textContent = t(text);
   button.hidden = !action;
   if (action) {
-    button.textContent = action.label;
+    button.textContent = t(action.label);
     button.onclick = () => {
       box.classList.remove("on");
       action.run();
@@ -665,7 +698,7 @@ $("export").onclick = async () => {
     toast(text, true);
   }
 };
-$("set").onclick = () => openView("settings", "Settings");
+$("set").onclick = () => openView("settings", t("Settings"));
 $("back").onclick = goBack;
 $("online").onclick = () => setOffline(false);
 $("offline").onclick = () => setOffline(true);
@@ -746,7 +779,6 @@ async function load() {
   }
 }
 
-buildSettings();
 await listen("changed", load);
 await listen("notice", ({ text, bad }) => toast(text, bad));
 await load();

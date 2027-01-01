@@ -2,8 +2,9 @@ use crate::{
     client::{self, Local, Paths},
     login::{self, Outcome, Watcher},
     session::{self, Identity, Snapshot},
-    store::{decay_text, now, Account, Decay, Rank, DAY, SOON},
+    store::{now, Account, Decay, Rank, DAY, SOON},
     vault::{self, Login},
+    words::Words,
     App,
 };
 use serde::Serialize;
@@ -96,11 +97,12 @@ pub fn decay_notice(app: &AppHandle) -> Option<String> {
     });
     soon.sort();
     let (days, name) = soon.first()?;
-    let first = format!("{name} {}", decay_text(*days));
+    let words = Words::of(app);
+    let first = format!("{name} {}", words.decay(*days));
     Some(match soon.len() - 1 {
         0 => first,
-        1 => format!("{first}, 1 more account soon"),
-        more => format!("{first}, {more} more accounts soon"),
+        1 => words.fill("{0}, 1 more account soon", &[&first]),
+        more => words.fill("{0}, {1} more accounts soon", &[&first, &more.to_string()]),
     })
 }
 

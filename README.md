@@ -19,10 +19,10 @@ Download [Accounts.exe](https://github.com/kuzey1337/lol-accounts/releases/lates
 - Shows how many days are left until an account decays and warns you in time, you can turn it off
 - Opens an account's League of Graphs page with one click
 - Lets you appear offline, if you have [Deceive](https://github.com/molenzwiebel/deceive)
-- Right click the tray icon to switch accounts without opening the app
+- Stays in the tray when you close it, right click the icon to switch accounts
 - Drag accounts into the order you want
 - Shows all your usernames and passwords in one place and saves them to a file
-- 6 themes and any accent color
+- 6 themes and any accent color, in English or Turkish
 - Tells you when a new version is out, even from the tray, and updates itself
 
 ## Your passwords

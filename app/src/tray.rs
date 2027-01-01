@@ -1,7 +1,9 @@
 use crate::{
     engine, show,
-    store::{decay_text, now, Account, Rank, SOON},
-    update, App, TESTING,
+    store::{now, Account, Rank, SOON},
+    update,
+    words::Words,
+    App, TESTING,
 };
 use std::{sync::atomic::Ordering, thread};
 use tauri::{
@@ -19,6 +21,7 @@ pub struct Look {
     busy: bool,
     update: Option<String>,
     tip: String,
+    words: Words,
 }
 
 #[derive(Clone, PartialEq)]
@@ -94,31 +97,33 @@ fn draw(app: &AppHandle) {
 
 fn build(app: &AppHandle, look: &Look) -> tauri::Result<Menu<tauri::Wry>> {
     let menu = Menu::new(app)?;
+    let words = look.words;
+    let item = |id: &str, text: &str, on: bool| MenuItem::with_id(app, id, text, on, None::<&str>);
     for line in &look.lines {
         let id = format!("{PICK}{}", line.id);
         if line.open {
             menu.append(&CheckMenuItem::with_id(app, id, &line.text, !look.busy, true, None::<&str>)?)?;
         } else {
-            menu.append(&MenuItem::with_id(app, id, &line.text, !look.busy, None::<&str>)?)?;
+            menu.append(&item(&id, &line.text, !look.busy)?)?;
         }
     }
     if !look.lines.is_empty() {
         menu.append(&PredefinedMenuItem::separator(app)?)?;
     }
     if look.busy {
-        menu.append(&MenuItem::with_id(app, "cancel", "Cancel", true, None::<&str>)?)?;
+        menu.append(&item("cancel", words.say("Cancel"), true)?)?;
     }
     if let Some(version) = &look.update {
-        let text = format!("Update to {version}");
-        menu.append(&MenuItem::with_id(app, "update", text, !look.busy, None::<&str>)?)?;
+        menu.append(&item("update", &words.fill("Update to {0}", &[version]), !look.busy)?)?;
     }
-    menu.append(&MenuItem::with_id(app, "open", "Open", true, None::<&str>)?)?;
-    menu.append(&MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?)?;
+    menu.append(&item("open", words.say("Open the list"), true)?)?;
+    menu.append(&item("quit", words.say("Quit"), true)?)?;
     Ok(menu)
 }
 
 fn look(app: &AppHandle) -> Look {
     let state = app.state::<App>();
+    let words = Words::of(app);
     let live = state.live.lock().unwrap().clone();
     let (accounts, decay) = state.store.read(|d| (d.in_order(), d.settings.decay));
     let at = decay.then(now);
@@ -126,28 +131,29 @@ fn look(app: &AppHandle) -> Look {
         .iter()
         .map(|account| {
             let busy = live.busy.as_ref().filter(|busy| busy.id == account.id);
-            let about = busy.map_or_else(|| about(account, at), |busy| busy.step.into());
+            let about = busy.map_or_else(|| about(account, at, words), |busy| words.say(busy.step).into());
             Line {
                 id: account.id.clone(),
-                text: line(account, &about),
+                text: line(account, &about, words),
                 open: live.league && live.active.as_ref() == Some(&account.id),
             }
         })
         .collect();
     let update = update::waiting(app);
-    let news = update.as_ref().map(|version| format!("Version {version} is out"));
+    let news = update.as_ref().map(|version| words.fill("Version {0} is out", &[version]));
     let tips: Vec<_> = engine::decay_notice(app).into_iter().chain(news).collect();
     Look {
         lines,
         busy: live.busy.is_some(),
         update,
-        tip: if tips.is_empty() { "Accounts".into() } else { tips.join("\n") },
+        tip: if tips.is_empty() { words.say("Accounts").into() } else { tips.join("\n") },
+        words,
     }
 }
 
-fn line(account: &Account, about: &str) -> String {
+fn line(account: &Account, about: &str, words: Words) -> String {
     let name = match (account.name.as_str(), account.tag.as_str()) {
-        ("", _) => "New account".into(),
+        ("", _) => words.say("New account").into(),
         (name, tag) => format!("{name} #{tag}"),
     };
     let text = if about.is_empty() {
@@ -158,13 +164,13 @@ fn line(account: &Account, about: &str) -> String {
     text.replace('&', "&&")
 }
 
-fn about(account: &Account, at: Option<u64>) -> String {
+fn about(account: &Account, at: Option<u64>, words: Words) -> String {
     let Some(solo) = account.solo.as_ref().filter(|rank| !rank.tier.is_empty()) else {
         return String::new();
     };
     let rank = rank_name(solo);
     match at.and_then(|at| solo.days_left(at)).filter(|days| *days <= SOON) {
-        Some(days) => format!("{rank}, {}", decay_text(days)),
+        Some(days) => format!("{rank}, {}", words.decay(days)),
         None => rank,
     }
 }
@@ -197,7 +203,8 @@ mod tests {
             }),
             ..Account::default()
         };
-        let text = |account: &Account| line(account, &about(account, Some(0)));
+        let (english, turkish) = (Words::default(), Words::named("tr"));
+        let text = |account: &Account| line(account, &about(account, Some(0), english), english);
         assert_eq!(text(&account), "Salt && Pepper #EUW\tMaster 210 LP");
         let solo = account.solo.as_mut().unwrap();
         (solo.tier, solo.division) = ("DIAMOND".into(), "II".into());
@@ -207,8 +214,12 @@ mod tests {
             "Salt && Pepper #EUW\tDiamond II 210 LP, decays in 1 day"
         );
         assert_eq!(
-            line(&account, &about(&account, None)),
+            line(&account, &about(&account, None, english), english),
             "Salt && Pepper #EUW\tDiamond II 210 LP"
+        );
+        assert_eq!(
+            line(&account, &about(&account, Some(0), turkish), turkish),
+            "Salt && Pepper #EUW\tDiamond II 210 LP, 1 gün sonra eriyor"
         );
         assert_eq!(text(&Account::default()), "New account");
     }

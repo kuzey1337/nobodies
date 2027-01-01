@@ -1,4 +1,4 @@
-use crate::{show, update, App, TESTING};
+use crate::{show, update, words::Words, App, TESTING};
 use std::{fs, path::Path, sync::Mutex};
 use tauri::{AppHandle, Manager};
 use windows::{
@@ -46,9 +46,11 @@ fn register(dir: &Path) -> Result<()> {
 
 pub fn new_version(app: &AppHandle, version: &str) -> Result<()> {
     register(&app.state::<App>().dir)?;
+    let words = Words::of(app);
+    let (title, button) = (words.fill("Version {0} is out", &[version]), words.say("Update"));
     let page = XmlDocument::new()?;
     page.LoadXml(&HSTRING::from(format!(
-        r#"<toast><visual><binding template="ToastGeneric"><text>Version {version} is out</text></binding></visual><actions><action content="Update" arguments="update"/></actions></toast>"#
+        r#"<toast><visual><binding template="ToastGeneric"><text>{title}</text></binding></visual><actions><action content="{button}" arguments="update"/></actions></toast>"#
     )))?;
     let toast = ToastNotification::CreateToastNotification(&page)?;
     toast.SetTag(&HSTRING::from("update"))?;

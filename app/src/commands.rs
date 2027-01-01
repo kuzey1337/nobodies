@@ -374,7 +374,7 @@ pub fn drag(window: WebviewWindow) {
 #[tauri::command(async)]
 pub fn minimize(app: AppHandle, window: WebviewWindow) {
     let state = app.state::<App>();
-    if state.tray.load(Ordering::Relaxed) && state.store.read(|d| d.settings.tray) {
+    if state.stays_in_tray() {
         state.hidden.store(true, Ordering::Relaxed);
         let _ = window.destroy();
     } else {

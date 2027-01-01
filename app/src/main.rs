@@ -11,6 +11,7 @@ mod store;
 mod tray;
 mod update;
 mod vault;
+mod words;
 
 use std::{
     path::PathBuf,
@@ -48,6 +49,12 @@ pub struct App {
     pub update: Mutex<update::Status>,
     pub look: Mutex<tray::Look>,
     pub web: ureq::Agent,
+}
+
+impl App {
+    pub fn stays_in_tray(&self) -> bool {
+        self.tray.load(Ordering::Relaxed) && self.store.read(|d| d.settings.tray)
+    }
 }
 
 fn web_agent() -> ureq::Agent {
@@ -139,6 +146,11 @@ fn reachable(app: &AppHandle, frame: &Frame) -> bool {
 }
 
 fn on_event(window: &tauri::Window, event: &WindowEvent) {
+    if let WindowEvent::CloseRequested { .. } = event {
+        let state = window.state::<App>();
+        state.hidden.store(state.stays_in_tray(), Ordering::Relaxed);
+        return;
+    }
     if !matches!(event, WindowEvent::Moved(_) | WindowEvent::Resized(_)) {
         return;
     }
@@ -194,6 +206,7 @@ fn main() {
             commands::logins,
             commands::export,
             commands::check_update,
+            words::turkish,
             commands::install_update,
             commands::get_deceive,
             commands::refresh,
@@ -224,7 +237,8 @@ fn main() {
                 web: web_agent(),
             });
             if updated {
-                engine::tell(&handle, false, format!("Updated to {}", update::CURRENT));
+                let text = words::Words::of(&handle).fill("Updated to {0}", &[update::CURRENT]);
+                engine::tell(&handle, false, text);
             } else if let Some(text) = engine::decay_notice(&handle) {
                 engine::tell(&handle, true, text);
             }
