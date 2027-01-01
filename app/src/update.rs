@@ -20,6 +20,7 @@ pub const CURRENT: &str = env!("CARGO_PKG_VERSION");
 const REPO: &str = "kuzey1337/lol-accounts";
 const FILE: &str = "Accounts.exe";
 const EVERY: Duration = Duration::from_secs(6 * 60 * 60);
+const RETRY: Duration = Duration::from_secs(5 * 60);
 const LARGEST: u64 = 100 * 1024 * 1024;
 const SPARES: usize = 5;
 
@@ -129,12 +130,13 @@ fn begin(app: &AppHandle, step: Step) -> bool {
     true
 }
 
-pub fn check(app: &AppHandle, quiet: bool) {
+pub fn check(app: &AppHandle, quiet: bool) -> bool {
     if !begin(app, Step::Checking) {
-        return;
+        return true;
     }
     engine::changed(app);
     let found = latest(&app.state::<App>().web);
+    let worked = found.is_ok();
     set(app, |status| match found {
         Ok(release) => {
             status.step = if release.is_some() { Step::Idle } else { Step::Latest };
@@ -143,13 +145,14 @@ pub fn check(app: &AppHandle, quiet: bool) {
         Err(_) if quiet => status.step = Step::Idle,
         Err(text) => (status.step, status.text) = (Step::Failed, text.into()),
     });
+    worked
 }
 
 pub fn keep_checking(app: AppHandle) {
     thread::sleep(Duration::from_secs(3));
     loop {
-        check(&app, true);
-        thread::sleep(EVERY);
+        let worked = check(&app, true);
+        thread::sleep(if worked { EVERY } else { RETRY });
     }
 }
 
